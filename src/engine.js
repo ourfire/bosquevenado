@@ -494,8 +494,8 @@ function svgGeneral(g,lang,titulo,desc){
 
 // Mapa conceptual de la zona: posiciones reales (lat/lng) en unidades de 100 m, dibujo simplificado
 const ZL={
-  es:{merida:"Mérida",aero:"Aeropuerto",kanasin:"Kanasín",acanceh:"Acanceh",seye:"Seyé",tecoh:"Tecoh",cuzama:"Cuzamá",homun:"Homún",mayapan:"Mayapán",bv:"Bosque Venado",yabucu:"Hacienda Yabucú",cuxtal:"Reserva Cuxtal",cenotes:"Cenotes",anillo:"Anillo de Cenotes (trazo aproximado)",nota:"Dibujo conceptual",km:"km"},
-  en:{merida:"Mérida",aero:"Airport",kanasin:"Kanasín",acanceh:"Acanceh",seye:"Seyé",tecoh:"Tecoh",cuzama:"Cuzamá",homun:"Homún",mayapan:"Mayapán",bv:"Bosque Venado",yabucu:"Hacienda Yabucú",cuxtal:"Cuxtal Reserve",cenotes:"Cenotes",anillo:"Ring of Cenotes (approximate)",nota:"Conceptual drawing",km:"km"}
+  es:{merida:"Mérida",aero:"Aeropuerto",kanasin:"Kanasín",acanceh:"Acanceh",seye:"Seyé",tecoh:"Tecoh",cuzama:"Cuzamá",homun:"Homún",mayapan:"Mayapán",bv:"Bosque Venado",yabucu:"Hacienda Yabucú",cuxtal:"Reserva Cuxtal",cenotes:"Cenotes",anillo:"Reserva Anillo de Cenotes (aprox.)",izamal:"Izamal →",mani:"Maní ↓",nota:"Dibujo conceptual",km:"km"},
+  en:{merida:"Mérida",aero:"Airport",kanasin:"Kanasín",acanceh:"Acanceh",seye:"Seyé",tecoh:"Tecoh",cuzama:"Cuzamá",homun:"Homún",mayapan:"Mayapán",bv:"Bosque Venado",yabucu:"Hacienda Yabucú",cuxtal:"Cuxtal Reserve",cenotes:"Cenotes",anillo:"Ring of Cenotes reserve (approx.)",izamal:"Izamal →",mani:"Maní ↓",nota:"Conceptual drawing",km:"km"}
 };
 function svgZona(lang,titulo,desc){
   const Z=ZL[lang], id="z"+lang, f=v=>v.toFixed(1);
@@ -527,7 +527,7 @@ function svgZona(lang,titulo,desc){
   // anillo de cenotes (centro aproximado del cráter de Chicxulub)
   const ac=G(21.40,-89.52), ar=760; let ad="";
   for(let x=0;x<=W;x+=6){ const dy=Math.sqrt(ar*ar-(x-ac[0])**2); ad+=(x?"L":"M")+f(x)+","+f(ac[1]+dy); }
-  o.push(`<path class="z-anillo" d="${ad}"/>`);
+  o.push(`<path class="z-anillo-zona" d="${ad}"/><path class="z-anillo" d="${ad}"/>`);
   // carreteras
   const via=pts=>{let d="M"+f(pts[0][0])+","+f(pts[0][1]); for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],mx=(a[0]+b[0])/2+(R()-.5)*8,my=(a[1]+b[1])/2+(R()-.5)*8; d+=`Q${f(mx)},${f(my)} ${f(b[0])},${f(b[1])}`;} return d;};
   o.push(`<g filter="url(#tinta-${id})"><path class="z-ruta-b" d="${via([pos.merida,pos.kanasin,pos.acanceh,pos.tecoh,pos.mayapan])}"/><path class="z-ruta-b" d="${via([pos.acanceh,pos.cuzama,pos.homun])}"/></g>`);
@@ -566,10 +566,13 @@ function svgZona(lang,titulo,desc){
   t("z-s",hx+7,hy+12,Z.yabucu,"start");
   t("z-s z-verde",pos.cuxtal[0],pos.cuxtal[1]+3,Z.cuxtal);
   t("z-s z-azul",pos.homun[0]-8,pos.homun[1]+40,Z.cenotes);
-  t("z-s z-azul",14,ac[1]+Math.sqrt(ar*ar-(14-ac[0])**2)-7,Z.anillo,"start");
+  t("z-s z-azul",14,ac[1]+Math.sqrt(ar*ar-(14-ac[0])**2)+14,Z.anillo,"start");
   // norte, escala y nota
   o.push(`<g class="z-norte"><path d="M${W-22},14 L${W-27},28 L${W-22},25 L${W-17},28Z"/></g>`);
   o.push(`<g class="z-escala"><line x1="${W-80}" y1="${H-18}" x2="${W-30}" y2="${H-18}"/><line x1="${W-80}" y1="${H-21}" x2="${W-80}" y2="${H-15}"/><line x1="${W-30}" y1="${H-21}" x2="${W-30}" y2="${H-15}"/><text x="${W-55}" y="${H-7}">5 ${Z.km}</text></g>`);
+  // pueblos mágicos fuera del encuadre
+  t("z-t z-magico",W-8,G(20.9311,-89.0179)[1]+4,Z.izamal,"end");
+  t("z-t z-magico",G(20.3866,-89.3925)[0],H-24,Z.mani);
   t("z-s z-nota",8,H-8,Z.nota,"start");
   o.push(`</svg>`);
   return o.join("");

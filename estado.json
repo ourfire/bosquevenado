@@ -1,6 +1,5 @@
 {
- "_nota": "Estado por lote ('lotes', por número) o por cluster completo ('clusters', por su letra). Valores: apartado o vendido; lo que no aparece está disponible. El precio de preventa sube 5% por cada 4 lotes vendidos.",
+ "_nota": "Estado por lote (por número). Valores: apartado o vendido; lo que no aparece está disponible. El precio de preventa sube 5% por cada 10 lotes vendidos.",
  "actualizado": "2026-11-11",
- "lotes": {},
- "clusters": {}
+ "lotes": {}
 }

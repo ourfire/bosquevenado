@@ -1,13 +1,13 @@
 # Bosque Venado
 
-Sitio de Bosque Venado: comunidad neorural en el tablaje 3735 (Seyé, junto a Acanceh, Yucatán). Predio de 7 ha; la etapa 3, de 3 ha, es la que está a la venta en clusters de 2, 4 y 8 lotes de 200 m².
+Sitio de Bosque Venado: comunidad neorural en el tablaje 3735 (Seyé, junto a Acanceh, Yucatán). Predio de 7 ha; la etapa 3, de 3 ha, es la que está a la venta en lotes de 200 m² con frente a un circuito de un sentido.
 
 HTML estático en español (`index.html`) e inglés (`en/index.html`). Formulario de visita con Netlify Forms. Cotizador con descarga en PDF (jsPDF desde cdnjs, se carga solo al pedir el PDF).
 
 ## Editar
 
 - Textos: `src/build.py`. Diseño y scripts del cotizador: `src/template.html`.
-- Plano: `src/engine.js` (misma geometría que el trazador interactivo; `CONFIG` define calle, clusters y bloques comunes).
+- Plano: `src/engine.js` (misma función `layout()` que el trazador paramétrico; `CONFIG` define anillo, calles, avenida, locales y radio de las esquinas).
 - Correo de contacto: constante `CORREO` en `src/build.py` (info@bosquevenado.com).
 - Fotos: carpeta `img/` (versiones de 1000 y 1800 px).
 
@@ -19,13 +19,13 @@ python3 src/build.py
 
 ## Apartados y vendidos
 
-Edita `estado.json` (no hace falta volver a construir el sitio). Se puede marcar por lote o por cluster completo (por su letra):
+Edita `estado.json` (no hace falta volver a construir el sitio). Se marca por número de lote:
 
 ```json
-{"actualizado": "2026-11-11", "lotes": {"23": "vendido"}, "clusters": {"C": "apartado"}}
+{"actualizado": "2026-12-10", "lotes": {"23": "vendido", "24": "apartado"}}
 ```
 
-Lo que no aparece está disponible. El precio de preventa sube 5% por cada 4 lotes marcados como `vendido`; el cotizador y el PDF lo calculan solos.
+Lo que no aparece está disponible. El precio de preventa sube 5% por cada 10 lotes marcados como `vendido`; el cotizador y el PDF lo calculan solos.
 
 ## Seguridad
 

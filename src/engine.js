@@ -1,23 +1,18 @@
 /* Motor del plano de la etapa 3 de Bosque Venado.
-   Genera la geometría (lotes de 200 m² en clusters, calle, caminos verdes, bloques comunes)
-   y los SVG del sitio. Lo usa src/build.py con: node src/engine.js
-   La misma función calc() vive en el trazador interactivo. */
+   Trazado de diciembre de 2026: anillo de las 7 ha (barrera de árboles y pista), locales junto a la carretera
+   dentro del anillo, una sola entrada con avenida de terracería y dados para esculturas, portón, centro comunitario,
+   circuito de un sentido con esquinas redondeadas, lotes corridos de 200 m² con frente a la calle y cuatro zonas
+   de comida en el monte con patios de carga. La misma función layout() vive en el trazador paramétrico.
+   Lo usa src/build.py con: node src/engine.js */
 "use strict";
 const SN=(285.709928-268.306107)/88.431197, SS=26.299639/88.431197;
-// Franja perimetral: sendero de bici y trote y cerco de bambú con mangos. Va por fuera de las
-// 7 ha, en la franja de la mensura que se comparte con la calle y los vecinos; no resta área a las etapas.
-const PER=4, BAMBU=1.5, SENDERO=2;
+// Franja que ya existe por fuera de las 7 ha, en el lindero que se comparte con la calle y los vecinos
+const PER=4;
 const OFF=[0,0];
 const YN0=268.306107;
-const COSN=Math.cos(Math.atan(SN)), COSS=Math.cos(Math.atan(SS));
 const fmt=(n,d=0)=>Number(n).toLocaleString("es-MX",{minimumFractionDigits:d,maximumFractionDigits:d});
-function parseSeq(s){ const v=String(s||"").split(/[^0-9]+/).map(Number).filter(n=>n>=1&&n<=64); return v.length?v:[1]; }
-
-// Diseño elegido: dos calles onduladas, clusters de 8, 4 y 2 con caminos verdes de 4 m, centro de energía y agua.
-const CONFIG={area:30000,lote:200,onda:140,norte:{on:false,w:6},sur:0,seq:"8,8,2,4",gap:4,sobraAgro:true,
-  franjas:[{t:"lotes",w:34,flex:true,h:2},{t:"calle",w:6,a:3,m:false},{t:"lotes",w:34,flex:true,h:2},{t:"calle",w:6,a:3,m:true},{t:"lotes",w:34,flex:true,h:2}],
-  cruces:[{t:"energia",y:140,w:10,alc:"todo"}]};
-
+// Diseño elegido (ajuste "Equilibrada" del trazador)
+const CONFIG={r:6,w:5.5,av:20,lote:200,nl:10,fl:6,dc:18,rc:8};
 // Tablaje completo en el mismo sistema (para el plano general)
 const TABLAJE=[[0,0],[0,268.306107],[184.852186,304.686824],[275.080424,322.443762],[275.080831,81.809663]].map(p=>[p[0]-OFF[0],p[1]-OFF[1]]);
 // polígono convexo desplazado d metros hacia adentro
@@ -31,152 +26,116 @@ function adentro(poly,d){
 }
 const INTERIOR=TABLAJE, EXTERIOR=adentro(TABLAJE,-PER);
 const areaPol=pp=>Math.abs(pp.reduce((a,p,i)=>{const q=pp[(i+1)%pp.length]; return a+p[0]*q[1]-q[0]*p[1];},0))/2;
-
-function calc(S){
-  const errs=[], warns=[];
-  const area=Math.min(40000,Math.max(5000,+S.area||20000));
-  const k=(SS-SN)/2, X1=(YN0-Math.sqrt(YN0*YN0-4*k*area))/(2*k);
-  const YS1=SS*X1, YN1=YN0+SN*X1;
-  const G={X1,YS1,YN1,area,este:YN1-YS1,sur:X1*Math.hypot(1,SS),norte:X1*Math.hypot(1,SN)};
-  const n=S.franjas.length;
-  const LOT=Math.max(50,+S.lote||200);
-  const fixed=S.franjas.reduce((s,f)=>s+(f.flex?0:Math.max(0,+f.w||0)),0);
-  const nFlex=S.franjas.filter(f=>f.flex).length;
-  if(fixed>X1+0.005) errs.push(`Las franjas fijas suman ${fmt(fixed,2)} m y la etapa mide ${fmt(X1,2)} m de ancho. Quita ${fmt(fixed-X1,2)} m.`);
-  const flexW=nFlex?Math.max(0,(X1-fixed)/nFlex):0;
-  const W=S.franjas.map(f=>f.flex?flexW:Math.max(0,+f.w||0));
-  const B=[0]; W.forEach(w=>B.push(B[B.length-1]+w));
-  const lam=Math.max(20,+S.onda||90);
-  const off=S.franjas.map((f,i)=>{
-    const a=+f.a||0; if(f.t!=="calle"||a<=0||n===1) return null;
-    const ph=f.m?Math.PI:0, kk=2*Math.PI/lam;
-    if(i===0) return y=>a*(1+Math.sin(kk*y+ph))/2;
-    if(i===n-1) return y=>-a*(1+Math.sin(kk*y+ph))/2;
-    return y=>a*Math.sin(kk*y+ph);
-  });
-  const bo=j=>(off[j-1]||off[j]||null);
-  const nS=S.norte&&S.norte.on?Math.max(0,+S.norte.w||0)/COSN:0;
-  const sS=Math.max(0,+S.sur||0)/COSS;
-  const lo=y=>Math.max(0,(y-(YN0-nS))/SN);
-  const hi=y=>Math.min(X1,(y-sS)/SS);
-
-  const pieces=[];
-  S.franjas.forEach((f,i)=>{
-    let L,R;
-    if(i===0) L=off[0]?off[0]:()=>0;
-    else {const o=bo(i), b=B[i]; L=o?(y=>b+o(y)):(()=>b);}
-    if(i===n-1){const b=B[n]; R=off[i]?(y=>b+off[i](y)):(()=>b);}
-    else {const o=bo(i+1), b=B[i+1]; R=o?(y=>b+o(y)):(()=>b);}
-    const nb=[S.franjas[i-1],S.franjas[i+1]];
-    const frente=(nb[0]&&(nb[0].t==="calle"||nb[0].t==="andador"))?"izq":((nb[1]&&(nb[1].t==="calle"||nb[1].t==="andador"))?"der":"izq");
-    pieces.push({t:f.t,i,L,R,w:W[i],h:f.t==="lotes"&&+f.h===2?2:1,frente});
-  });
-  if(off[0]) pieces.push({t:"agro",i:-1,L:()=>0,R:off[0]});
-  if(n>1&&off[n-1]){const b=B[n]; pieces.push({t:"agro",i:n,L:y=>b+off[n-1](y),R:()=>b});}
-  if(B[n]<X1-0.005) pieces.push({t:"agro",i:n+1,L:()=>B[n],R:()=>X1});
-
-  const calles=S.franjas.map((f,i)=>f.t==="calle"?i:-1).filter(i=>i>=0);
-  const fc=calles.length?calles[0]:-1, lc=calles.length?calles[calles.length-1]:-1;
-  const crosses=(S.cruces||[]).map(c=>({t:c.t,y:+c.y,w:Math.max(0,+c.w||0),alc:c.alc,a:+c.y-(+c.w||0)/2,b:+c.y+(+c.w||0)/2}));
-  const applies=(c,p)=>{ if(p.t==="calle") return false; if(c.alc==="todo"||calles.length<2) return true; return p.i>fc&&p.i<lc; };
-  const PRI={calle:5,andador:4,energia:3,parque:2,agro:1};
-  const crossAt=(p,y)=>{let best=null; for(const c of crosses){ if(y>=c.a&&y<c.b&&applies(c,p)&&(!best||PRI[c.t]>PRI[best.t])) best=c;} return best;};
-  crosses.forEach(c=>{ if(c.b<0||c.a>YN1) warns.push({k:"av",t:`Un bloque transversal queda fuera de la etapa (posición ${fmt(c.y,1)} m).`}); });
-
-  const bps=[]; B.concat([X1]).forEach(b=>{bps.push(SS*b+sS); bps.push(YN0-nS+SN*b);});
-  const width=(p,y)=>Math.max(0,Math.min(p.R(y),hi(y))-Math.max(p.L(y),lo(y)));
-  function shape(p,a,b,step){
-    const ys=[a,b];
-    for(let y=Math.ceil(a/step)*step;y<b;y+=step) ys.push(y);
-    bps.forEach(y=>{if(y>a&&y<b) ys.push(y);});
-    ys.sort((u,v)=>u-v);
-    const Lp=[],Rp=[]; let y0=null,y1=null;
-    for(const y of ys){
-      const l=Math.max(p.L(y),lo(y)); let r=Math.min(p.R(y),hi(y));
-      if(r>=l-1e-6){ r=Math.max(r,l); Lp.push([l,y]); Rp.push([r,y]); if(r-l>1e-3){ if(y0===null) y0=y; y1=y; } }
-    }
-    return {pts:Rp.concat(Lp.reverse()),y0,y1};
-  }
-  const DY=0.02;
-  function integ(p,a,b,dy){ dy=dy||DY; const kk=Math.max(1,Math.ceil((b-a)/dy)), h=(b-a)/kk; let s=0; for(let j=0;j<kk;j++) s+=width(p,a+(j+.5)*h); return s*h; }
-  const sub=(p,s,lado)=>lado==="izq"?{L:p.L,R:y=>Math.min(p.R(y),s)}:{L:y=>Math.max(p.L(y),s),R:p.R};
-
-  const seq=parseSeq(S.seq);
-  let ci=0;
-  const acc={lotes:0,calle:0,andador:0,parque:0,agro:0,energia:0,resto:0};
-  const runs=[], restos=[], slicesAll=[];
-  for(const p of pieces){
-    let cuts=[0,YN1];
-    crosses.forEach(c=>{ if(applies(c,p)){ if(c.a>0&&c.a<YN1) cuts.push(c.a); if(c.b>0&&c.b<YN1) cuts.push(c.b);} });
-    cuts=[...new Set(cuts.map(v=>+v.toFixed(6)))].sort((u,v)=>u-v);
-    for(let q=0;q<cuts.length-1;q++){
-      const a=cuts[q], b=cuts[q+1]; if(b-a<1e-6) continue;
-      const cr=crossAt(p,(a+b)/2); const cat=cr?cr.t:p.t;
-      if(cat!=="lotes"){ const ar=integ(p,a,b); if(ar>0.01){acc[cat]+=ar; runs.push({cat,p,a,b,area:ar});} continue; }
-      // clusters de sur a norte, cada uno seguido de un corredor agroforestal
-      const unit=LOT*p.h, gap=Math.max(0,+S.gap||0);
-      const cutFrom=(y0,A)=>{ let cum=0,y=y0; while(y<b-1e-9){ const hh=Math.min(DY,b-y), dA=width(p,y+hh/2)*hh; if(cum+dA>=A&&dA>0) return y+(A-cum)/dA*hh; cum+=dA; y+=hh; } return null; };
-      const needs=[...new Set(seq.map(v=>Math.max(1,Math.ceil(v/p.h))))].sort((x,z)=>z-x);
-      let y=a;
-      while(y<b-1e-6){
-        const pref=Math.max(1,Math.ceil(seq[ci%seq.length]/p.h));
-        const tryN=[pref].concat(needs.filter(x=>x<pref));
-        if(!S.sobraAgro&&!tryN.includes(1)) tryN.push(1);
-        let got=null;
-        for(const nn of tryN){ const part=[]; let yy=y, ok=true; for(let q2=0;q2<nn;q2++){ const yc=cutFrom(yy,unit); if(yc===null){ok=false;break;} part.push({p,a:yy,b:yc}); yy=yc; } if(ok){ got={part,nn}; break; } }
-        if(!got){ const ar=integ(p,y,b); if(ar>0.5){ restos.push({p,a:y,b,area:ar}); acc.resto+=ar; } break; }
-        if(got.nn===pref) ci++;
-        slicesAll.push({p,part:got.part,suelto:!needs.includes(got.nn)});
-        y=got.part[got.part.length-1].b;
-        if(gap>0&&y<b-1e-6){ const g2=Math.min(b,y+gap), ar=integ(p,y,g2); if(ar>0.01){ acc.agro+=ar; runs.push({cat:"agro",p,a:y,b:g2,area:ar,corredor:true}); } y=g2; }
-      }
-    }
-  }
-  // armar lotes y clusters
-  slicesAll.sort((u,v)=>u.p.i-v.p.i||u.part[0].a-v.part[0].a);
-  const lots=[], clusters=[];
-  slicesAll.forEach(g=>{
-    const p=g.p;
-    const cl={id:clusters.length+1,p,a:g.part[0].a,b:g.part[g.part.length-1].b,lotes:[],suelto:g.suelto,part:g.part};
-    cl.size=g.part.length*p.h; cl.area=cl.size*LOT;
-    g.part.forEach(s=>{
-      let partes;
-      if(p.h===2){
-        let lo2=Math.min(p.L(s.a),p.L(s.b),p.L((s.a+s.b)/2))-1, hi2=Math.max(p.R(s.a),p.R(s.b),p.R((s.a+s.b)/2))+1;
-        for(let it=0;it<40;it++){ const mid=(lo2+hi2)/2; const ar=integ(sub(p,mid,"izq"),s.a,s.b,0.05); if(ar<LOT) lo2=mid; else hi2=mid; }
-        const sp=(lo2+hi2)/2;
-        const izq=sub(p,sp,"izq"), der=sub(p,sp,"der");
-        partes=p.frente==="izq"?[izq,der]:[der,izq];
-      } else partes=[p];
-      partes.forEach((pp,ix)=>{ lots.push({pp,a:s.a,b:s.b,cl,atras:ix===1}); cl.lotes.push(lots.length-1); });
-    });
-    clusters.push(cl);
-  });
-  lots.forEach((l,kx)=>{
-    l.n=kx+1; const sh=shape(l.pp,l.a,l.b,0.5); l.pts=sh.pts;
-    l.frente=Math.max(0.01,(sh.y1??l.b)-(sh.y0??l.a)); l.fondo=LOT/l.frente;
-    const ym=((sh.y0??l.a)+(sh.y1??l.b))/2; const lx=Math.max(l.pp.L(ym),lo(ym)), rx=Math.min(l.pp.R(ym),hi(ym));
-    l.cx=(lx+rx)/2; l.cy=ym; l.ancho=rx-lx;
-  });
-  clusters.forEach(c=>{ const sh=shape(c.p,c.a,c.b,0.5); c.pts=sh.pts; c.frente=(sh.y1??c.b)-(sh.y0??c.a); c.fondo=c.area/Math.max(0.01,c.frente); });
-  acc.lotes=lots.length*LOT;
-  acc.calle+=X1*nS+X1*sS;
-
-  // avisos
-  S.franjas.forEach((f,i)=>{
-    if(f.t!=="lotes") return;
-    const nb=[S.franjas[i-1],S.franjas[i+1]].filter(Boolean);
-    if(!nb.some(x=>x.t==="calle"||x.t==="andador")) warns.push({k:"av",t:`La franja ${i+1} de lotes no toca ninguna calle ni andador. Esos lotes no tendrían entrada.`});
-    if(+f.h===2&&W[i]<20) warns.push({k:"av",t:`La franja ${i+1} tiene dos hileras en ${fmt(W[i],1)} m; cada lote quedaría de ${fmt(W[i]/2,1)} m de fondo.`});
-  });
-  S.franjas.forEach((f,i)=>{ if(f.t==="calle"&&W[i]<5.5) warns.push({k:"av",t:`La calle de la franja ${i+1} mide ${fmt(W[i],2)} m. Dos autos en sentido contrario necesitan al menos 5.5 a 6 m.`}); });
-  if(!nFlex&&B[n]<X1-0.005) warns.push({k:"av",t:`Sobran ${fmt(X1-B[n],2)} m al oriente; quedan como agroforestal.`});
-  const sueltos=clusters.filter(c=>c.suelto).reduce((s,c)=>s+c.size,0);
-  if(sueltos) warns.push({k:"av",t:`${sueltos} ${sueltos===1?"lote queda":"lotes quedan"} fuera de un cluster completo (borde naranja).`});
-  const comun=Math.max(0,area-acc.lotes);
-  return {G,errs,warns,lots,clusters,runs,restos,acc,B,W,pieces,lo,hi,nS,sS,LOT,comun,shape,seq};
+const X1=114.260006205633; // ancho de la etapa 3 para 30,000 m²
+const P=[[0,0],[0,YN0],[X1,YN0+SN*X1],[X1,SS*X1]];
+const FUERA=PER;
+const area=pp=>Math.abs(pp.reduce((a,p,i)=>{const q=pp[(i+1)%pp.length];return a+p[0]*q[1]-q[0]*p[1];},0))/2;
+const perim=pp=>pp.reduce((a,p,i)=>{const q=pp[(i+1)%pp.length];return a+Math.hypot(q[0]-p[0],q[1]-p[1]);},0);
+function inset(poly,ds){
+  const n=poly.length, cx=poly.reduce((a,p)=>a+p[0],0)/n, cy=poly.reduce((a,p)=>a+p[1],0)/n;
+  const L=poly.map((p,i)=>{const q=poly[(i+1)%n], ux=q[0]-p[0], uy=q[1]-p[1], l=Math.hypot(ux,uy); let nx=-uy/l, ny=ux/l;
+    if((cx-p[0])*nx+(cy-p[1])*ny<0){nx=-nx;ny=-ny;} const d=typeof ds==="number"?ds:ds[i]; return {p:[p[0]+nx*d,p[1]+ny*d],u:[ux/l,uy/l]};});
+  return poly.map((v,i)=>{const a=L[(i+n-1)%n], b=L[i], cr=a.u[0]*b.u[1]-a.u[1]*b.u[0];
+    const t=((b.p[0]-a.p[0])*b.u[1]-(b.p[1]-a.p[1])*b.u[0])/cr; return [a.p[0]+a.u[0]*t,a.p[1]+a.u[1]*t];});
 }
-// ---------- geometría lista para dibujar ----------
+const lineY=(p,q,x)=>p[1]+(q[1]-p[1])*(x-p[0])/(q[0]-p[0]);
+const add=(p,v,k=1)=>[p[0]+v[0]*k,p[1]+v[1]*k];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+// ángulo interior en cada vértice de un polígono convexo
+const angInt=pts=>pts.map((v,i)=>{const a=pts[(i+pts.length-1)%pts.length], b=pts[(i+1)%pts.length];
+  const u=[a[0]-v[0],a[1]-v[1]], w=[b[0]-v[0],b[1]-v[1]]; return Math.acos(Math.max(-1,Math.min(1,dot(u,w)/Math.hypot(...u)/Math.hypot(...w))));});
+// esquinas redondeadas con radio r; devuelve el polígono y, por vértice, la distancia de tangencia y el pedazo que se corta
+function redondear(pts,r,seg=10){const th=angInt(pts), out=[], cortes=[], tan=[];
+  pts.forEach((v,i)=>{const a=pts[(i+pts.length-1)%pts.length], b=pts[(i+1)%pts.length], t=r>0?r/Math.tan(th[i]/2):0; tan.push(t);
+    if(r<=0){out.push(v); cortes.push(null); return;}
+    const ua=[(a[0]-v[0])/Math.hypot(a[0]-v[0],a[1]-v[1]),(a[1]-v[1])/Math.hypot(a[0]-v[0],a[1]-v[1])], ub=[(b[0]-v[0])/Math.hypot(b[0]-v[0],b[1]-v[1]),(b[1]-v[1])/Math.hypot(b[0]-v[0],b[1]-v[1])];
+    const p1=add(v,ua,t), p2=add(v,ub,t), bis=[ua[0]+ub[0],ua[1]+ub[1]], bl=Math.hypot(...bis), c=add(v,[bis[0]/bl,bis[1]/bl],r/Math.sin(th[i]/2));
+    const a1=Math.atan2(p1[1]-c[1],p1[0]-c[0]); let a2=Math.atan2(p2[1]-c[1],p2[0]-c[0]); let da=a2-a1; while(da>Math.PI) da-=2*Math.PI; while(da<-Math.PI) da+=2*Math.PI;
+    const arco=[]; for(let k=0;k<=seg;k++){const an=a1+da*k/seg; arco.push([c[0]+r*Math.cos(an),c[1]+r*Math.sin(an)]);}
+    out.push(...arco); cortes.push([v].concat(arco.slice().reverse()));});
+  return {pts:out,tan,cortes,th};}
+
+function layout(o){
+  // o: r (anillo dentro en poniente y norte), w (calles), av (avenida), lote, nl (locales), fl (frente del local), dc (fondo comercial dentro del predio)
+  const r=o.r, w=o.w, LOTE=o.lote, T=FUERA+r;
+  const Q=inset(P,[r,r,0,r+o.dc]);           // al sur: el anillo junto a la carretera y los locales por dentro
+  const QW=X1-r, d=(QW-2*w)/4, f=LOTE/d;
+  const I1=inset(Q,d), I2=inset(Q,d+w);
+  const Rc=o.rc||0, Ro=Rc>0?Rc+w/2:0, Ri=Math.max(0,Rc-w/2);
+  const RO=redondear(I1,Ro), RI=redondear(I2,Ri);
+  const cen=[X1/2,140];
+  const mkBand=(a,b)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1]), u=[(b[0]-a[0])/L,(b[1]-a[1])/L];
+    let n=[u[1],-u[0]]; const m=[(a[0]+b[0])/2,(a[1]+b[1])/2]; if((m[0]-cen[0])*n[0]+(m[1]-cen[1])*n[1]<0) n=[-n[0],-n[1]]; return {a,u,n,L};};
+  const bands=[0,1,2,3].map(i=>mkBand(I1[i],I1[(i+1)%4]));
+  const rect=(B,t0,t1,s0=0,s1=d)=>{const p=(t,s)=>[B.a[0]+B.u[0]*t+B.n[0]*s,B.a[1]+B.u[1]*t+B.n[1]*s]; return [p(t0,s0),p(t1,s0),p(t1,s1),p(t0,s1)];};
+  const kite=i=>{const B=bands[i], pv=bands[(i+3)%4]; return {pts:[Q[i],add(I1[i],pv.n,d),I1[i],add(I1[i],B.n,d)],a:pv.n,b:B.n,c:I1[i]};};
+  const lots=[], comida=[], centro=[], plazaEsc=[], patios=[];
+  function corrido(B,t0,t1,resto,ban){
+    const n=Math.floor((t1-t0)/f+1e-9), sob=(t1-t0)-n*f; let t=t0+sob/2;
+    if(sob/2>0.05) resto.push(rect(B,t0,t));
+    for(let j=0;j<n;j++){lots.push({pts:rect(B,t,t+f),o:add(B.a,B.u,t),u:B.u,n:B.n,fr:f,fo:d,banda:ban}); t+=f;}
+    if(t1-t>0.05) resto.push(rect(B,t,t1));
+  }
+  // zonas de comida en el monte: esquinas NW, NE y SE, y la punta norte de la manzana central
+  const kNW=kite(1), kNE=kite(2), kSE=kite(3), kSW=kite(0);
+  const zonas=[{nom:"Comida 1",pts:[kNW.pts]},{nom:"Comida 2",pts:[kNE.pts]},{nom:"Comida 3",pts:[kSE.pts]},{nom:"Comida 4",pts:[]}];
+  const resto=[];
+  [0,1,2].forEach(i=>{const t0=Math.max(0,RO.tan[i]-0.5*f), t1=bands[i].L-Math.max(0,RO.tan[(i+1)%4]-0.5*f); if(t0>0.05) resto.push(rect(bands[i],0,t0)); corrido(bands[i],t0,t1,resto,["poniente","norte","oriente"][i]); if(bands[i].L-t1>0.05) resto.push(rect(bands[i],t1,bands[i].L));});
+  // patios de carga: en la esquina de cada zona que toca el circuito
+  [kNW,kNE,kSE].forEach(k=>{const s=Math.min(9,d*0.45); patios.push([k.c,add(k.c,k.a,s),add(add(k.c,k.a,s),k.b,s),add(k.c,k.b,s)]);});
+  [1,2,3].forEach((i,k)=>{if(RO.cortes[i]){patios.push(RO.cortes[i]); zonas[[0,1,2][k]].pts.push(RO.cortes[i]);}});
+  // eje de la avenida: perpendicular al lindero sur, al centro de la banda sur del loteo
+  const BS=bands[3], uS=BS.u, sAxis=dot(BS.a,uS)+BS.L/2, tc=BS.L/2, a0=tc-o.av/2, a1=tc+o.av/2;
+  {const t0=Math.max(0,RO.tan[3]-0.5*f); if(t0>0.05) resto.push(rect(BS,0,t0)); corrido(BS,t0,a0,resto,"sur");}
+  centro.push(rect(BS,a1,BS.L)); centro.push(kSW.pts); if(RO.cortes[0]) centro.push(RO.cortes[0]);
+  // los sobrantes de las bandas se suman a la zona de comida más cercana
+  resto.forEach(p=>{const c=[p.reduce((s,q)=>s+q[0],0)/4,p.reduce((s,q)=>s+q[1],0)/4];
+    const zs=[kNW,kNE,kSE].map((k,i)=>[i,Math.hypot(k.c[0]-c[0],k.c[1]-c[1])]).sort((x,y)=>x[1]-y[1]);
+    if(zs[0][1]<d*2.2) zonas[zs[0][0]].pts.push(p); else comida.push(p);});
+  // manzana central: plaza de la escultura al sur, lotes corridos, comida 4 en la punta norte
+  const xs0=I2[0][0], xs1=I2[3][0], xm=(xs0+xs1)/2, hw=(xs1-xs0)/2, fb=LOTE/hw;
+  const y0=Math.max(I2[0][1]+RI.tan[0],I2[3][1]+RI.tan[3]), y1=Math.min(I2[1][1]-RI.tan[1],I2[2][1]-RI.tan[2]);
+  plazaEsc.push([I2[0],[xs0,y0],[xs1,y0],I2[3]]);
+  const nC=Math.floor((y1-y0)/fb+1e-9); let y=y0;
+  for(let j=0;j<nC;j++){lots.push({pts:[[xs0,y],[xs0,y+fb],[xm,y+fb],[xm,y]],o:[xs0,y],u:[0,1],n:[1,0],fr:fb,fo:hw,banda:"centro"}); y+=fb;}
+  y=y0; for(let j=0;j<nC;j++){lots.push({pts:[[xm,y],[xm,y+fb],[xs1,y+fb],[xs1,y]],o:[xs1,y],u:[0,1],n:[-1,0],fr:fb,fo:hw,banda:"centro"}); y+=fb;}
+  const yE=y0+nC*fb;
+  zonas[3].pts.push([[xs0,yE],I2[1],I2[2],[xs1,yE]]);
+  { const yt=lineY(I2[1],I2[2],xm); if(yt-yE>4) patios.push([[xm-5,yt-Math.min(8,yt-yE)],[xm-5,yt],[xm+5,yt],[xm+5,yt-Math.min(8,yt-yE)]]); }
+  // franja comercial sobre la carretera: entre el lindero sur y el anillo
+  const A0=inset(P,[r,r,0,r]), A1=inset(P,[r,r,0,r+o.dc]);
+  const C=[A0[3],A0[0],A1[0],A1[3]];
+  const BC=mkBand(A0[3],A0[0]); BC.n=[-BC.n[0],-BC.n[1]]; // n hacia adentro del predio
+  const tcC=sAxis-dot(BC.a,BC.u);
+  const rc=(t0,t1,s0,s1)=>{const p=(t,s)=>[BC.a[0]+BC.u[0]*t+BC.n[0]*s,BC.a[1]+BC.u[1]*t+BC.n[1]*s]; return [p(t0,s0),p(t1,s0),p(t1,s1),p(t0,s1)];};
+  const pk=6, fondoL=Math.max(4,o.dc-pk-2), locales=[], estac=[];
+  // locales a los dos lados de la avenida; si de un lado no caben, pasan al otro
+  const gap=3, capE=Math.max(0,Math.floor((tcC-o.av/2-gap-1)/o.fl)), capW=Math.max(0,Math.floor((BC.L-1-(tcC+o.av/2+gap))/o.fl));
+  let kE=Math.min(capE,Math.ceil(o.nl/2)), kW=Math.min(capW,o.nl-kE); kE=Math.min(capE,o.nl-kW);
+  [[-1,kE],[1,kW]].forEach(([sg,k])=>{ if(!k) return;
+    for(let j=0;j<k;j++){const t0=sg<0?tcC-o.av/2-gap-(j+1)*o.fl:tcC+o.av/2+gap+j*o.fl; locales.push({pts:rc(t0,t0+o.fl,pk,pk+fondoL),fr:o.fl,fo:fondoL});}
+    const lo=sg<0?tcC-o.av/2-gap-k*o.fl:tcC+o.av/2+gap, hi=sg<0?tcC-o.av/2-gap:tcC+o.av/2+gap+k*o.fl;
+    estac.push({pts:rc(lo,hi,0,pk),t0:lo,t1:hi});
+  });
+  // avenida: de la carretera al circuito, cruza la franja comercial y el anillo
+  const aven=rect(BS,a0,a1,0,d+T+o.dc+FUERA);
+  const dados=[]; for(let s=3;s<d+T+o.dc+FUERA-2;s+=6){ [a0+0.9,a1-0.9].forEach(t=>dados.push(rect(BS,t-0.6,t+0.6,s-0.6,s+0.6))); }
+  const lanes=o.av, camellon=0; // terracería limpia, sin camellón
+  // anillo de las 7 ha
+  const pista=Math.min(4,T), barrera=T-pista;
+  const anillo7={largo:perim(inset(TABLAJE,r-pista/2)), dentro:area(TABLAJE)-area(inset(TABLAJE,r)), total:T, pista, barrera};
+  const zonaA=zonas.map(z=>z.pts.reduce((s,p)=>s+area(p),0));
+  const A={total:area(P), comercio:area(C), lotes:lots.length*LOTE, calles:area(RO.pts)-area(RI.pts), avenida:area(rect(BS,a0,a1)),
+    centro:centro.reduce((s,p)=>s+area(p),0), plazaEsc:plazaEsc.reduce((s,p)=>s+area(p),0), comida:zonaA.reduce((s,v)=>s+v,0)+comida.reduce((s,p)=>s+area(p),0)};
+  const cutA=c=>c?area(c):0;
+  A.plazaEsc-= cutA(RI.cortes[0])+cutA(RI.cortes[3]);  // la curva interior del sur entra en la plaza
+  A.comida-= cutA(RI.cortes[1])+cutA(RI.cortes[2]);    // y la del norte en la punta de comida 4
+  A.anillo=A.total-area(Q)-A.comercio;
+  A.resto=A.total-A.lotes-A.comercio-A.anillo-A.calles-A.avenida-A.centro-A.plazaEsc-A.comida;
+  return {RO,RI,rc,tcC,Q,d,f,fb,hw,I1,I2,lots,zonas,zonaA,comida,centro,plazaEsc,patios,aven,dados,lanes,camellon,C,locales,estac,BC,A,anillo7,bands,xs0,xs1,tc,a0,a1,T,pk,fondoL};
+}
+
+
 const r2=v=>Math.round(v*100)/100;
 const rp=pts=>pts.map(p=>[r2(p[0]),r2(p[1])]);
 function simplifica(pts,tol){ // quita puntos casi colineales
@@ -191,94 +150,41 @@ function simplifica(pts,tol){ // quita puntos casi colineales
   return out;
 }
 
+// ---------- geometría lista para dibujar ----------
 function geometria(){
-  const R=calc(CONFIG);
-  const {X1,YS1,YN1}=R.G;
-  const g={G:R.G,acc:R.acc,comun:R.comun,LOT:R.LOT,etapa:[[0,0],[0,YN0],[X1,YN1],[X1,YS1]],
-    calles:[],ejes:[],energia:[],paneles:[],aguadas:[],corredores:[],huellas:[],frutales:[],agro:[],restos:[],serv:[],clusters:[],info:[]};
-  const inside=(r,x,y,m)=>{const l=Math.max(r.p.L(y),R.lo(y)), rr=Math.min(r.p.R(y),R.hi(y)); return x>l+m&&x<rr-m;};
-  R.runs.forEach(r=>{
-    const sh=R.shape(r.p,r.a,r.b,0.5); if(sh.pts.length<3) return;
-    const pts=rp(simplifica(sh.pts,0.002));
-    if(r.cat==="calle"){
-      g.calles.push(pts);
-      const e=[]; for(let y=r.a;y<=r.b;y+=1){const l=Math.max(r.p.L(y),R.lo(y)), rr=Math.min(r.p.R(y),R.hi(y)); if(rr-l>0.5) e.push([r2((l+rr)/2),r2(y)]);}
-      g.ejes.push(e);
-      if(!g.info.some(i=>i.k==="calle")){ const yi=58; g.info.push({k:"calle",x:(r.p.L(yi)+r.p.R(yi))/2,y:yi}); }
-    } else if(r.cat==="energia"&&r.p.i===2){
-      // del lado oriente, una aguada que guarda agua de lluvia
-      g.energia.push(pts);
-      const cy=(r.a+r.b)/2, l=Math.max(r.p.L(cy),R.lo(cy))+2.5, rr=Math.min(r.p.R(cy),R.hi(cy))-1.5;
-      const cx=(l+rr)/2, rx=(rr-l)*0.4, ry=(r.b-r.a)*0.38;
-      g.aguadas.push({c:[r2(cx),r2(cy)],rx,ry});
-      g.info.push({k:"aguada",x:cx,y:cy});
-    } else if(r.cat==="energia"){
-      g.energia.push(pts);
-      for(let y=r.a+1.5;y<r.b-2.5;y+=3.4){
-        const y2=y+1.7; const l=Math.max(r.p.L(y),R.lo(y),r.p.L(y2),R.lo(y2))+1.2, rr=Math.min(r.p.R(y),R.hi(y),r.p.R(y2),R.hi(y2))-1.2;
-        if(rr-l>2) g.paneles.push(rp([[l,y],[rr,y],[rr,y2],[l,y2]]));
-      }
-      if(!g.info.some(i=>i.k==="energia")) g.info.push({k:"energia",x:X1*0.25,y:(r.a+r.b)/2});
-    } else if(r.cat==="agro"&&r.corredor){
-      g.corredores.push(pts);
-      const ym=(r.a+r.b)/2;
-      [ym-0.75,ym+0.75].forEach(yh=>{
-        const ya=yh-0.3, yb=yh+0.3;
-        const l=Math.max(r.p.L(ya),R.lo(ya),r.p.L(yb),R.lo(yb)), rr=Math.min(r.p.R(ya),R.hi(ya),r.p.R(yb),R.hi(yb));
-        if(rr-l>1) g.huellas.push(rp([[l,ya],[rr,ya],[rr,yb],[l,yb]]));
-      });
-      if(r.b-r.a>=3.8) [r.a+0.7,r.b-0.7].forEach((yy,fi)=>{ for(let x=2+(fi?1.6:0);x<X1;x+=3.2) if(inside(r,x,yy,0.8)) g.frutales.push([r2(x),r2(yy)]); });
-      if(!g.info.some(i=>i.k==="corredor")&&r.p.i===0&&r.a>60){ const l=Math.max(r.p.L(ym),R.lo(ym)); g.info.push({k:"corredor",x:l+9,y:ym}); }
-    } else {
-      g.agro.push(pts);
-    }
-  });
-  R.restos.forEach(r=>{ const sh=R.shape(r.p,r.a,r.b,0.5); if(sh.pts.length>2) g.restos.push(rp(simplifica(sh.pts,0.002))); });
-  // la etiqueta del bosque va en el sobrante más grande que no choque con otra etiqueta
-  const full=R.clusters.filter(c=>!c.suelto);
-  const corr=R.runs.filter(r=>r.corredor), ener=R.runs.filter(r=>r.cat==="energia");
-  const toca=(lista,i,a,b)=>lista.some(q=>q.p.i===i&&(Math.abs(q.b-a)<0.05||Math.abs(q.a-b)<0.05));
-  const S_ULT=CONFIG.franjas.length-1;
-  const esCalle=i=>{const f=CONFIG.franjas[i]; return !!f&&(f.t==="calle"||f.t==="andador");};
-  full.forEach((c,ix)=>{
-    const ym=(c.a+c.b)/2;
-    const dosCalles=esCalle(c.p.i-1)&&esCalle(c.p.i+1);
-    const mid=Math.floor(c.part.length/2);
-    const lots=c.lotes.map(li=>{const l=R.lots[li];
-      let acceso="calle";
-      if(l.atras&&dosCalles) acceso="calle2";
-      else if(l.atras){ const k=c.part.findIndex(s=>Math.abs(s.a-l.a)<1e-6);
-        acceso=toca(corr,c.p.i,l.a,l.b)?"camino":(c.size>=8&&(k===mid-1||k===mid))?"serv":l.a<0.05?"sur":toca(ener,c.p.i,l.a,l.b)?"energia":"camino"; }
-      const pts=rp(simplifica(l.pts,0.002));
-      return {n:l.n,atras:l.atras,acceso,frente:r2(l.frente),fondo:r2(l.fondo),centro:[r2(l.cx),r2(l.cy)],pts};});
-    // punto de la etiqueta: sobre la línea entre la hilera del frente y la de atrás
-    let lx=(c.p.L(ym)+c.p.R(ym))/2;
-    if(c.p.h===2){ const fr=R.lots[c.lotes[0]]; const xs=fr.pts.map(p=>p[0]); lx=c.p.frente==="izq"?Math.max(...xs):Math.min(...xs); }
-    g.clusters.push({num:ix+1,letra:String.fromCharCode(65+ix),size:c.size,area:c.area,frente:r2(c.frente),fondo:r2(c.fondo),banda:c.p.i===0?"poniente":(c.p.i===S_ULT?"oriente":"centro"),
-      pts:rp(simplifica(c.pts,0.002)),label:[r2(lx),r2(ym)],lots});
-    if(c.size>=8&&c.part.length>=2&&!dosCalles){
-      const yb=c.part[Math.floor(c.part.length/2)-1].b;
-      const sh=R.shape(c.p,yb-1.5,yb+1.5,0.5);
-      if(sh.pts.length>2){ g.serv.push(rp(simplifica(sh.pts,0.002))); if(!g.info.some(i=>i.k==="serv")&&c.p.i>0) g.info.push({k:"serv",x:(c.p.L(yb)+c.p.R(yb))/2+4,y:yb}); }
-    }
-  });
-  // ícono del bosque agroforestal: lejos de otros íconos y de los chapoteaderos
-  const libre=(x,y)=>g.info.every(i=>Math.abs(i.y-y)>24||Math.abs(i.x-x)>12)&&g.clusters.every(c=>c.label[1]-y<-6||c.label[1]-y>30||Math.abs(c.label[0]-x)>8);
-  agro: for(const r of [...R.restos].sort((a,b)=>b.area-a.area)){ if(r.area<40) break; const ym=(r.a+r.b)/2, l=Math.max(r.p.L(ym),R.lo(ym)), rr=Math.min(r.p.R(ym),R.hi(ym)), xm=(l+rr)/2;
-    for(const d of [0,-4,4,-8,8,-12,12,-16,16]){ const x=xm+d; if(x<l+3||x>rr-3) continue; if(libre(x,ym)){ g.info.push({k:"agro",x,y:ym}); break agro; } } }
-  // ícono de cluster junto a un cluster de 4 del poniente
-  const c4=g.clusters.find(c=>c.banda==="poniente"&&c.size===4);
-  if(c4) g.info.push({k:"cluster",x:c4.label[0]-14,y:c4.label[1]});
-  g.info.push({k:"sendero",x:-1.2,y:YN0*0.7});
-  return g;
+  const R=layout(CONFIG), BS=R.bands[3], d=R.d, T=R.T, sMax=d+T+CONFIG.dc+PER;
+  const FB=(t,s)=>[BS.a[0]+BS.u[0]*t+BS.n[0]*s,BS.a[1]+BS.u[1]*t+BS.n[1]*s];
+  const box=(t0,t1,s0,s1)=>[FB(t0,s0),FB(t1,s0),FB(t1,s1),FB(t0,s1)];
+  const enCentro=pp=>pp.every(q=>R.centro.some(c=>pip(q,c)));
+  const a1=R.a1, L=BS.L;
+  const edif=[], paneles=[];
+  const pon=(arr,pp,k)=>{ if(enCentro(pp)) arr.push({k,pts:rp(pp)}); };
+  pon(edif,box(a1+2,a1+14,8,18),"salon"); pon(edif,box(a1+15.5,a1+21.5,8,14.5),"banos"); pon(edif,box(a1+15.5,a1+21.5,15.5,18.5),"bodega"); pon(edif,box(a1+1,a1+6,d-6,d-1.5),"residuos");
+  for(let i=0;i<4;i++) pon(paneles,box(L+1+i*3.2,L+3+i*3.2,5,15),"panel");
+  const tq=FB(L+16,11), tanque=R.centro.some(c=>pip(tq,c))?{c:[r2(tq[0]),r2(tq[1])],r:2.8}:null;
+  const sG=d+0.6, porton={muros:[rp([FB(R.a0-7,sG),FB(R.a0-0.4,sG)]),rp([FB(R.a1+0.4,sG),FB(R.a1+7,sG)])],hojas:rp([FB(R.a0,sG),FB(R.a1,sG)])};
+  const banda=l=>l.banda;
+  const lots=R.lots.map((l,i)=>({n:i+1,banda:banda(l),acceso:"calle",frente:r2(l.fr),fondo:r2(l.fo),pts:rp(l.pts),
+    centro:[r2(l.pts.reduce((s,p)=>s+p[0],0)/4),r2(l.pts.reduce((s,p)=>s+p[1],0)/4)],o:l.o,u:l.u,n2:l.n}));
+  const zonas=R.zonas.map(z=>z.pts.map(rp));
+  const info=[];
+  { const y=150, x=R.Q[0][0]+d+CONFIG.w/2; info.push({k:"calle",x,y}); }
+  { const q=FB(R.tc,d*0.45); info.push({k:"avenida",x:q[0],y:q[1]}); }
+  if(R.locales.length){ const l=R.locales[R.locales.length-1].pts, c=[l.reduce((s,p)=>s+p[0],0)/4,l.reduce((s,p)=>s+p[1],0)/4]; info.push({k:"locales",x:c[0],y:c[1]}); }
+  { const c=FB(a1+10,3); info.push({k:"centro",x:c[0],y:c[1]}); }
+  { const z=R.zonas[1].pts[0], c=[z.reduce((s,p)=>s+p[0],0)/z.length,z.reduce((s,p)=>s+p[1],0)/z.length]; info.push({k:"comida",x:c[0],y:c[1]}); }
+  info.push({k:"anillo",x:CONFIG.r-R.anillo7.pista/2,y:200});
+  return {R,G:{X1,YS1:SS*X1,YN1:YN0+SN*X1,area:R.A.total},etapa:rp(P),lots,zonas,edif,paneles,tanque,porton,info,acc:R.A,
+    calle:{ext:rp(R.RO.pts),int:rp(R.RI.pts)},aven:rp(R.aven),dados:R.dados.map(rp),plaza:rp(R.plazaEsc[0]),centro:R.centro.map(rp),
+    comercio:rp(R.C),locales:R.locales.map(l=>rp(l.pts)),estac:R.estac.map(e=>rp(e.pts)),patios:R.patios.map(rp)};
 }
 
 // ---------- SVG ----------
 const LBL={
-  es:{calle:"Calles",corredor:"Camino verde",energia:"Energía y agua",agro:"Bosque agroforestal",sendero:"Sendero perimetral",serv:"Servidumbre",cluster:"Cluster",aguada:"Aguada",
-      calleSur:"Calle pública",etapa2:"Etapa 2 (proyecto privado)",etapas12:"Etapas 1 y 2",e1:"Etapa 1",e2:"Etapa 2",e1s:"Árbol Celta",e2s:"Proyecto privado",vendida:"vendida",casas:"Construcciones existentes",etapa3:"Etapa 3",m:"m",cl:"Cluster",lotes:"lotes",lote:"Lote",info:"más información"},
-  en:{calle:"Streets",corredor:"Green lane",energia:"Power and water",agro:"Food forest",sendero:"Perimeter trail",serv:"Easement",cluster:"Cluster",aguada:"Rain pond",
-      calleSur:"Public road",etapa2:"Phase 2 (private project)",etapas12:"Phases 1 and 2",e1:"Phase 1",e2:"Phase 2",e1s:"Árbol Celta",e2s:"Private project",vendida:"sold",casas:"Existing buildings",etapa3:"Phase 3",m:"m",cl:"Cluster",lotes:"lots",lote:"Lot",info:"more information"}
+  es:{calle:"Circuito",avenida:"Avenida y portón",locales:"Locales",centro:"Centro comunitario",comida:"Zona de comida",anillo:"Anillo: pista y árboles",
+      calleSur:"Calle pública",etapa2:"Etapa 2: Bitsapiens Rural, lab de land art y tecnología rural",e1:"Etapa 1",e2:"Etapa 2",e1s:"Árbol Celta",e2s:"Bitsapiens Rural",e2t:"Lab de land art y tecnología rural",casas:"Construcciones existentes",etapa3:"Etapa 3",lote:"Lote",info:"más información"},
+  en:{calle:"Loop street",avenida:"Avenue and gate",locales:"Shops",centro:"Community center",comida:"Food area",anillo:"Ring: trail and trees",
+      calleSur:"Public road",etapa2:"Phase 2: Bitsapiens Rural, land art and rural technology lab",e1:"Phase 1",e2:"Phase 2",e1s:"Árbol Celta",e2s:"Bitsapiens Rural",e2t:"Land art and rural technology lab",casas:"Existing buildings",etapa3:"Phase 3",lote:"Lot",info:"more information"}
 };
 // Estilo de dibujo a mano: papel, tinta negra, tramas a línea y árboles de plumón olivo con sombra.
 function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -347,38 +253,6 @@ function defs(id,esc){ // tramas y filtro de tinta; esc ajusta al tamaño del pl
   `<filter id="tinta-${id}" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency="${(.32/esc).toFixed(3)}" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="${(.55*esc).toFixed(2)}"/></filter>`+
   `</defs>`;
 }
-function svgCapas(g,M,o){
-  const P=p=>{const q=M(p[0],p[1]); return q[0].toFixed(2)+","+q[1].toFixed(2);};
-  const path=pts=>"M"+pts.map(P).join("L")+"Z";
-  const id=o.id, sh=o.sombra, R=rng(o.det?11:23), out=[];
-  out.push(`<path class="b-base" d="${path(g.etapa)}"/>`);
-  // vegetación: bosque agroforestal en los sobrantes y frutales en los caminos verdes
-  g.restos.concat(g.agro).concat(g.corredores).forEach(pp=>out.push(`<path class="b-pasto" d="${path(pp)}"/>`));
-  g.restos.concat(g.agro).forEach(pp=>out.push(arboles(pp,M,R,o.det?{sp:4.2,rmin:1.5,rmax:2.6,sh}:{sp:6,rmin:2.2,rmax:3.4,sh})));
-  g.energia.forEach(pp=>out.push(`<path class="b-pasto" d="${path(pp)}"/>`));
-  g.aguadas.forEach(a=>out.push(aguada(a,M,rng(41),id)));
-  g.huellas.forEach(pp=>out.push(`<path class="b-huella" fill="url(#tr-densa-${id})" d="${path(pp)}"/>`));
-  if(o.det){ const RF=rng(77); g.frutales.forEach(p=>{const q=M(p[0],p[1]), x=RF(), cls=x<.18?"t-maculis":x<.3?"t-flamboyan":x<.42?"t-oro":"b-fruta"; out.push(`<circle class="b-som" cx="${(q[0]+sh*.6).toFixed(2)}" cy="${(q[1]+sh*.6).toFixed(2)}" r=".72"/><circle class="${cls}" cx="${q[0].toFixed(2)}" cy="${q[1].toFixed(2)}" r=".72"/>`);}); }
-  g.paneles.forEach(pp=>{ const q=pp.map(p=>M(p[0],p[1])); const d="M"+q.map(v=>(v[0]+sh*.8).toFixed(2)+","+(v[1]+sh*.8).toFixed(2)).join("L")+"Z"; out.push(`<path class="b-som" d="${d}"/><path class="b-panel" fill="url(#tr-panel-${id})" d="${path(pp)}"/>`); });
-  // tinta: calles, lotes y contorno con trazo de mano
-  const tinta=[];
-  g.calles.forEach(pp=>tinta.push(`<path class="b-calle" fill="url(#tr-calle-${id})" d="${path(pp)}"/>`));
-  g.corredores.forEach(pp=>tinta.push(`<path class="b-corr" d="${path(pp)}"/>`));
-  g.energia.forEach(pp=>tinta.push(`<path class="b-energia" d="${path(pp)}"/>`));
-  g.clusters.forEach(c=>{
-    const lots=c.lots.map(l=>o.det?`<path class="b-lote lt" data-l="${l.n}" tabindex="0" role="button" aria-label="${o.L.lote} ${l.n}" d="${path(l.pts)}"/>`:`<path class="b-lote lt" data-l="${l.n}" d="${path(l.pts)}"/>`).join("");
-    tinta.push(`<g class="cl" data-cl="${c.num}">${lots}<path class="b-clb" d="${path(c.pts)}"/></g>`);
-  });
-  g.serv.forEach(pp=>tinta.push(`<path class="b-serv" d="${path(pp)}"/>`));
-  tinta.push(`<path class="b-contorno" d="${path(g.etapa)}"/>`);
-  out.push(`<g filter="url(#tinta-${id})">${tinta.join("")}</g>`);
-  if(o.det){
-    g.clusters.forEach(c=>c.lots.forEach(l=>{ const q=M(l.centro[0],l.centro[1]); out.push(`<text class="b-ln" x="${q[0].toFixed(2)}" y="${(q[1]+.1).toFixed(2)}">${l.n}</text>`); }));
-    g.clusters.forEach(c=>{ const q=M(c.label[0],c.label[1]);
-      out.push(`<g class="cl-et" data-cl="${c.num}" tabindex="0" role="button" aria-label="${o.L.cl} ${c.letra}, ${c.size} ${o.L.lotes}">${chapo(q,rng(c.num*13),id)}<text class="b-clt" x="${q[0].toFixed(2)}" y="${(q[1]+0.2).toFixed(2)}">${c.letra}</text></g>`); });
-  }
-  return out.join("");
-}
 function infoIcons(g,M,L){
   return g.info.map(i=>{
     const t=L[i.k]; const w=5+t.length*1.62; const q=M(i.x,i.y);
@@ -388,31 +262,22 @@ function infoIcons(g,M,L){
       `<text class="b-info-t" x="${(-w/2+4.3).toFixed(2)}" y=".2">${t}</text></g>`;
   }).join("");
 }
-// franja perimetral: cerco de bambú con mangos por fuera y sendero por dentro
-function perimetro(M,id,o2){
-  const f=v=>v.toFixed(2), P=p=>{const q=M(p[0],p[1]); return f(q[0])+","+f(q[1]);};
-  const ring=pp=>"M"+pp.map(P).join("L")+"Z";
-  const a=adentro(TABLAJE,-.2), b=adentro(TABLAJE,-.2-SENDERO), eje=adentro(TABLAJE,-.2-SENDERO/2);
-  const o=[`<path class="b-per" fill-rule="evenodd" d="${ring(EXTERIOR)}${ring(TABLAJE)}"/>`,
-    `<path class="b-sendero" fill-rule="evenodd" d="${ring(a)}${ring(b)}"/>`,
-    `<g filter="url(#tinta-${id})"><path class="b-sendero-borde" d="${ring(a)}${ring(b)}"/><path class="b-sendero-eje" d="${ring(eje)}"/></g>`];
-  // bambú cada ~1.3 m sobre la línea del cerco; un mango cada ~22 m
-  const lin=adentro(TABLAJE,-(PER-BAMBU/2)), R=rng(11), e=o2.esc||1; let cuenta=0;
-  const mangos=[];
-  lin.forEach((p,i)=>{ const q=lin[(i+1)%lin.length], L=Math.hypot(q[0]-p[0],q[1]-p[1]);
-    for(let t=0;t<L;t+=1.3*e){ const x=p[0]+(q[0]-p[0])*t/L, y=p[1]+(q[1]-p[1])*t/L; cuenta+=1.3*e;
-      if(o2.clip&&!o2.clip(x,y)) continue;
-      if(cuenta>22){ cuenta=0; mangos.push([x,y]); continue; }
-      const m=M(x+(R()-.5)*.4,y+(R()-.5)*.4); o.push(`<circle class="t-bambu" cx="${f(m[0])}" cy="${f(m[1])}" r="${f((.42+R()*.18)*e)}"/>`); } });
-  mangos.forEach(([x,y])=>o.push(arbol(M(x,y),(2.3+R()*.5)*e,R,.6*e,"oscuro")));
+// anillo de las 7 ha: barrera de árboles por fuera y pista de terracería por dentro
+function anillo(g,M,id,o2){
+  const f=v=>v.toFixed(2), P2=p=>{const q=M(p[0],p[1]); return f(q[0])+","+f(q[1]);};
+  const ring=pp=>"M"+pp.map(P2).join("L")+"Z";
+  const r=CONFIG.r, ps=g.R.anillo7.pista, e=o2.esc||1;
+  const ext=adentro(TABLAJE,-PER), mid=adentro(TABLAJE,r-ps), inn=adentro(TABLAJE,r), eje=adentro(TABLAJE,r-ps/2);
+  const o=[`<path class="b-per" fill-rule="evenodd" d="${ring(ext)}${ring(mid)}"/>`,
+    `<path class="b-sendero" fill-rule="evenodd" d="${ring(mid)}${ring(inn)}"/>`,
+    `<g filter="url(#tinta-${id})"><path class="b-sendero-borde" d="${ring(mid)}${ring(inn)}"/><path class="b-sendero-eje" d="${ring(eje)}"/></g>`];
+  const bw=r-ps+PER, filas=bw>=5?2:1, R=rng(11);
+  for(let k=0;k<filas;k++){ const lin=adentro(TABLAJE,-PER+bw*(k+0.5)/filas);
+    lin.forEach((p,i)=>{ const q=lin[(i+1)%lin.length], Ln=Math.hypot(q[0]-p[0],q[1]-p[1]);
+      for(let t=(k?1.7:0)*e;t<Ln;t+=3.4*e){ const x=p[0]+(q[0]-p[0])*t/Ln, y=p[1]+(q[1]-p[1])*t/Ln;
+        if(o2.clip&&!o2.clip(x,y)) continue; if(pip([x,y],g.aven)) continue;
+        o.push(arbol(M(x,y),Math.min(1.6,bw/filas/2)*e,R,.5*e,k?"medio":"oscuro")); } }); }
   return o.join("");
-}
-// bocacalles: las calles internas cruzan la franja hasta la calle pública
-function bocacalles(g,M,id){
-  const f=v=>v.toFixed(2), P=p=>{const q=M(p[0],p[1]); return f(q[0])+","+f(q[1]);}, n=Math.hypot(1,SS), d=(PER+1)*n;
-  return g.calles.map(pp=>{ const xs=pp.filter(p=>Math.abs(p[1]-SS*p[0])<.6).map(p=>p[0]); if(!xs.length) return "";
-    const a=Math.min(...xs), b=Math.max(...xs), q=[[a,SS*a],[b,SS*b],[b,SS*b-d],[a,SS*a-d]];
-    return `<path class="b-calle-boca" fill="url(#tr-calle-${id})" d="M${q.map(P).join("L")}Z"/><path class="b-calle" fill="none" d="M${P(q[0])}L${P(q[3])}M${P(q[1])}L${P(q[2])}"/>`; }).join("");
 }
 // calle pública: corre por fuera del lindero sur y, en el plano general, sube por el lindero oriente
 function callePublica(M,id,o2){
@@ -434,21 +299,57 @@ function callePublica(M,id,o2){
   });
   return o.join("");
 }
+function capas(g,M,o){
+  const P2=p=>{const q=M(p[0],p[1]); return q[0].toFixed(2)+","+q[1].toFixed(2);};
+  const path=pts=>"M"+pts.map(P2).join("L")+"Z";
+  const id=o.id, sh=o.sombra, R=rng(o.det?11:23), out=[];
+  out.push(`<path class="b-base" d="${path(g.etapa)}"/>`);
+  // franja comercial: piso, estacionamiento y locales
+  out.push(`<path class="b-com" d="${path(g.comercio)}"/>`);
+  g.estac.forEach(pp=>out.push(`<path class="b-estac" d="${path(pp)}"/>`));
+  g.locales.forEach(pp=>out.push(`<path class="b-casa b-local" fill="url(#tr-panel-${id})" d="${path(pp)}"/>`));
+  // zonas de comida en el monte
+  g.zonas.flat().forEach(pp=>out.push(`<path class="b-pasto" d="${path(pp)}"/>`));
+  g.zonas.flat().forEach(pp=>out.push(arboles(pp,M,R,o.det?{sp:4.2,rmin:1.4,rmax:2.3,sh}:{sp:6,rmin:2,rmax:3,sh})));
+  g.patios.forEach(pp=>out.push(`<path class="b-patio" d="${path(pp)}"/>`));
+  // centro comunitario y plaza
+  g.centro.forEach(pp=>out.push(`<path class="b-pasto" d="${path(pp)}"/>`));
+  out.push(`<path class="b-pasto" d="${path(g.plaza)}"/>`);
+  g.paneles.forEach(p=>{ const q=p.pts.map(v=>M(v[0],v[1])); out.push(`<path class="b-som" d="M${q.map(v=>(v[0]+sh*.8).toFixed(2)+","+(v[1]+sh*.8).toFixed(2)).join("L")}Z"/><path class="b-panel" fill="url(#tr-panel-${id})" d="${path(p.pts)}"/>`); });
+  if(g.tanque){ const c=M(g.tanque.c[0],g.tanque.c[1]); out.push(`<circle class="b-agua" fill="url(#agua-${id})" cx="${c[0].toFixed(2)}" cy="${c[1].toFixed(2)}" r="${g.tanque.r}"/>`); }
+  // tinta: calles, edificios, lotes y contorno con trazo de mano
+  const tinta=[];
+  tinta.push(`<path class="b-calle" fill="url(#tr-calle-${id})" fill-rule="evenodd" d="${path(g.calle.ext)}${path(g.calle.int)}"/>`);
+  tinta.push(`<path class="b-calle b-aven" d="${path(g.aven)}"/>`);
+  g.edif.forEach(e=>tinta.push(`<path class="b-casa b-edif-${e.k}" fill="url(#tr-panel-${id})" d="${path(e.pts)}"/>`));
+  tinta.push(`<path class="b-energia" d="${g.centro.map(path).join("")}"/>`);
+  g.lots.forEach(l=>tinta.push(o.det?`<path class="b-lote lt" data-l="${l.n}" tabindex="0" role="button" aria-label="${o.L.lote} ${l.n}" d="${path(l.pts)}"/>`:`<path class="b-lote lt" data-l="${l.n}" d="${path(l.pts)}"/>`));
+  g.porton.muros.forEach(m=>tinta.push(`<path class="b-muro" d="M${P2(m[0])}L${P2(m[1])}"/>`));
+  tinta.push(`<path class="b-hoja" d="M${P2(g.porton.hojas[0])}L${P2(g.porton.hojas[1])}"/>`);
+  tinta.push(`<path class="b-contorno" d="${path(g.etapa)}"/>`);
+  out.push(`<g filter="url(#tinta-${id})">${tinta.join("")}</g>`);
+  g.dados.forEach(pp=>out.push(`<path class="b-dado" d="${path(pp)}"/>`));
+  { const pl=g.plaza, c=pl.reduce((a,p)=>[a[0]+p[0]/pl.length,a[1]+p[1]/pl.length],[0,0]), q=M(c[0],c[1]); out.push(`<circle class="b-dado" cx="${q[0].toFixed(2)}" cy="${q[1].toFixed(2)}" r="${o.det?2:3}"/>`); }
+  if(o.det) g.lots.forEach(l=>{ const q=M(l.centro[0],l.centro[1]); out.push(`<text class="b-ln" x="${q[0].toFixed(2)}" y="${(q[1]+.1).toFixed(2)}">${l.n}</text>`); });
+  return out.join("");
+}
 function svgDetalle(g,lang,titulo){
   const L=LBL[lang]; const {X1,YS1,YN1}=g.G;
   // girado 90°: el norte apunta a la derecha y la etapa 2 queda abajo
   const M=(x,y)=>[y,x]; const id="d"+lang;
-  const vb=[-20,-14,YN1+38,X1+29];
+  const vb=[-22,-14,YN1+40,X1+29];
   const o=[];
   o.push(`<svg class="plano-e3" viewBox="${vb.join(" ")}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${titulo}">`);
   o.push(defs(id,1));
-  o.push(callePublica(M,id,{xini:-40,xfin:X1+60,lbl:[["s",X1*0.78,L.calleSur]]}));
-  o.push(perimetro(M,id,{clip:(x,y)=>x<X1+14}));
-  o.push(bocacalles(g,M,id));
-  // lindero con la etapa 2: una línea sencilla de monte natural
+  o.push(callePublica(M,id,{xini:-40,xfin:X1+60,lbl:[["s",X1*0.86,L.calleSur]]}));
+  o.push(capas(g,M,{det:true,L,id,sombra:.9}));
+  o.push(anillo(g,M,id,{clip:(x,y)=>x<X1+16}));
+  // el anillo pasa por debajo de la avenida: se vuelve a dibujar el cruce
+  { const P2=p=>{const q=M(p[0],p[1]); return q[0].toFixed(2)+","+q[1].toFixed(2);}; o.push(`<g filter="url(#tinta-${id})"><path class="b-calle b-aven" d="M${g.aven.map(P2).join("L")}Z"/></g>`);
+    g.dados.forEach(pp=>o.push(`<path class="b-dado" d="M${pp.map(P2).join("L")}Z"/>`)); }
+  // lindero con la etapa 2: monte natural
   const vec=[[X1,YS1],[X1,YN1],[X1+7,YN1+SN*7],[X1+7,YS1+SS*7]];
   o.push(arboles(vec,M,rng(5),{sp:5.2,rmin:1.7,rmax:2.6,sh:.9,sps:["claro","medio","oscuro"]}));
-  o.push(svgCapas(g,M,{det:true,L,id,sombra:.9}));
   o.push(`<text class="b-rot" x="${(YN1*0.62).toFixed(1)}" y="${(X1+12).toFixed(1)}">${L.etapa2}</text>`);
   o.push(infoIcons(g,M,L));
   const nx=YN1+12, ny=6;
@@ -461,36 +362,42 @@ function svgDetalle(g,lang,titulo){
 function svgGeneral(g,lang,titulo,desc){
   const L=LBL[lang]; const {X1,YS1,YN1}=g.G; const id="g"+lang;
   const M=(x,y)=>[x,-y];
-  const P=p=>{const q=M(p[0],p[1]); return q[0].toFixed(2)+","+q[1].toFixed(2);};
-  // etapas 1 y 2 se reparten por mitades lo que queda dentro de la franja; el corte es ilustrativo
-  const k=(SS-SN)/2, mitad=(areaPol(INTERIOR)-g.G.area)/2, C=(YN0-Math.sqrt(YN0*YN0-4*k*(g.G.area+mitad)))/(2*k);
+  const P2=p=>{const q=M(p[0],p[1]); return q[0].toFixed(2)+","+q[1].toFixed(2);};
+  // etapas 1 y 2 se reparten por mitades lo que queda; el corte es ilustrativo
+  const k=(SS-SN)/2, mitad=(areaPol(TABLAJE)-g.G.area)/2, C=(YN0-Math.sqrt(YN0*YN0-4*k*(g.G.area+mitad)))/(2*k);
+  const dentro=adentro(TABLAJE,CONFIG.r);
   const e2=[[X1,YS1],[X1,YN1],[C,YN0+SN*C],[C,SS*C]];
-  const e1=[[C,SS*C],[C,YN0+SN*C]].concat(INTERIOR.slice(2));
+  const e1=[[C,SS*C],[C,YN0+SN*C]].concat(TABLAJE.slice(2));
+  const recorta=pp=>pp; // el anillo se dibuja encima
   const casas=[[206,172,10,7],[229,190,13,9],[217,211,8,6]].map(([x,y,w,h])=>[x-OFF[0],y-OFF[1],w,h]);
   const o=[];
   o.push(`<svg class="plano-gral" viewBox="-14 -340 320 376" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pg-t-${lang} pg-d-${lang}"><title id="pg-t-${lang}">${titulo}</title><desc id="pg-d-${lang}">${desc}</desc>`);
   o.push(defs(id,2.2));
   o.push(callePublica(M,id,{xini:-40,ytop:345,lbl:[["s",140,L.calleSur],["e",150,L.calleSur]],fuera:7,cls:"b-gs"}));
-  o.push(perimetro(M,id,{esc:1.7}));
-  o.push(`<path class="b-base" d="M${e2.map(P).join("L")}Z"/><path class="b-base" d="M${e1.map(P).join("L")}Z"/>`);
-  // monte de las etapas vendidas, menos denso alrededor de las casas
+  o.push(`<path class="b-base" d="M${recorta(e2).map(P2).join("L")}Z"/><path class="b-base" d="M${recorta(e1).map(P2).join("L")}Z"/>`);
   const R=rng(3);
-  [e2,e1].forEach(pp=>o.push(arboles(pp,M,R,{sp:14,rmin:3.4,rmax:5.6,sh:1.8,redondos:.3})));
+  [e2,e1].forEach(pp=>o.push(arboles(pp.map(p=>p),M,R,{sp:14,rmin:3.4,rmax:5.6,sh:1.8})));
   casas.forEach(([x,y,w,h])=>{ const pp=[[x-w/2,y-h/2],[x+w/2,y-h/2],[x+w/2,y+h/2],[x-w/2,y+h/2]]; const q=pp.map(p=>M(p[0],p[1]));
-    o.push(`<path class="b-som" d="M${q.map(v=>(v[0]+2.2).toFixed(1)+","+(v[1]+2.2).toFixed(1)).join("L")}Z"/><path class="b-casa" fill="url(#tr-panel-${id})" d="M${pp.map(P).join("L")}Z"/>`); });
-  o.push(svgCapas(g,M,{det:false,L,id,sombra:1.6}));
-  o.push(bocacalles(g,M,id));
-  o.push(`<g filter="url(#tinta-${id})"><path class="b-corte" d="M${P([C,SS*C])}L${P([C,YN0+SN*C])}"/><path class="b-tablaje" d="M${TABLAJE.map(P).join("L")}Z"/></g>`);
+    o.push(`<path class="b-som" d="M${q.map(v=>(v[0]+2.2).toFixed(1)+","+(v[1]+2.2).toFixed(1)).join("L")}Z"/><path class="b-casa" fill="url(#tr-panel-${id})" d="M${pp.map(P2).join("L")}Z"/>`); });
+  o.push(capas(g,M,{det:false,L,id,sombra:1.6}));
+  o.push(anillo(g,M,id,{esc:1.7}));
+  o.push(`<path class="b-calle b-aven" d="M${g.aven.map(P2).join("L")}Z"/>`);
+  o.push(`<g filter="url(#tinta-${id})"><path class="b-corte" d="M${P2([C,SS*C])}L${P2([C,YN0+SN*C])}"/><path class="b-tablaje" d="M${TABLAJE.map(P2).join("L")}Z"/></g>`);
   o.push(`<text class="b-gs" x="${(222-OFF[0]).toFixed(1)}" y="${(-150+OFF[1]).toFixed(1)}">${L.casas}</text>`);
-  o.push(`<text class="b-gt" x="${((X1+C)/2).toFixed(1)}" y="-178">${L.e2}</text><text class="b-gs" x="${((X1+C)/2).toFixed(1)}" y="-166">${L.e2s}</text>`);
-  o.push(`<text class="b-gt" x="${((C+INTERIOR[3][0])/2).toFixed(1)}" y="-262">${L.e1}</text><text class="b-gs" x="${((C+INTERIOR[3][0])/2).toFixed(1)}" y="-250">${L.e1s}</text>`);
+  // Bitsapiens Rural: piezas de land art y una pista para juegos y tareas a distancia, ilustrativas
+  { const cx=(X1+C)/2, cy=118, q=M(cx,cy), f=v=>v.toFixed(1); let d="";
+    for(let k=0;k<=120;k++){ const t=k/120*Math.PI*6, r=1.5+k*0.11; d+=(k?"L":"M")+f(q[0]+Math.cos(t)*r)+","+f(q[1]+Math.sin(t)*r); }
+    o.push(`<circle class="b-lab" cx="${f(q[0])}" cy="${f(q[1])}" r="17"/><path class="b-lab-esp" d="${d}"/>`);
+    for(let k=0;k<12;k++){ const t=k/12*Math.PI*2; o.push(`<circle class="b-piedra" cx="${f(q[0]+Math.cos(t)*21)}" cy="${f(q[1]+Math.sin(t)*21)}" r="1.6"/>`); }
+    const a=M(cx-16,cy+52); o.push(`<rect class="b-lab" x="${f(a[0])}" y="${f(a[1])}" width="32" height="20" rx="2"/><path class="b-lab-esp" d="M${f(a[0]+4)},${f(a[1]+10)}h24M${f(a[0]+16)},${f(a[1]+3)}v14"/>`); }
+  o.push(`<text class="b-gt" x="${((X1+C)/2).toFixed(1)}" y="-206">${L.e2}</text><text class="b-gs" x="${((X1+C)/2).toFixed(1)}" y="-194">${L.e2s}</text><text class="b-gs b-gs-sm" x="${((X1+C)/2).toFixed(1)}" y="-184">${L.e2t}</text>`);
+  o.push(`<text class="b-gt" x="${((C+TABLAJE[3][0])/2).toFixed(1)}" y="-262">${L.e1}</text><text class="b-gs" x="${((C+TABLAJE[3][0])/2).toFixed(1)}" y="-250">${L.e1s}</text>`);
   o.push(`<text class="b-gt b-gt-on" x="${(X1/2).toFixed(1)}" y="${-(YN1+9)}">${L.etapa3}</text>`);
   o.push(`<g class="b-norte"><path d="M16,-334 L11,-320 L16,-323 L21,-320Z"/></g>`);
   o.push(`<g class="b-escala"><line x1="225" y1="12" x2="275" y2="12"/><line x1="225" y1="9" x2="225" y2="15"/><line x1="275" y1="9" x2="275" y2="15"/><text x="250" y="23">50 m</text></g>`);
   o.push(`</svg>`);
   return o.join("");
 }
-
 
 // Mapa conceptual de la zona: posiciones reales (lat/lng) en unidades de 100 m, dibujo simplificado
 const ZL={
@@ -577,14 +484,15 @@ function svgZona(lang,titulo,desc){
   o.push(`</svg>`);
   return o.join("");
 }
-if(typeof module!=="undefined") module.exports={calc,CONFIG,geometria,INTERIOR,TABLAJE,areaPol,OFF};
+
+if(typeof module!=="undefined") module.exports={layout,CONFIG,geometria,TABLAJE,areaPol,OFF};
 if(typeof module!=="undefined"&&require.main===module){
   const g=geometria();
   const T=JSON.parse(process.argv[2]||"{}");
-  const out={datos:{G:g.G,acc:g.acc,comun:g.comun,lote:g.LOT,
-    etapa:g.etapa,calles:g.calles.map(p=>p.filter((_,i)=>i%3===0)),energia:g.energia,
-    clusters:g.clusters.map(c=>({num:c.num,letra:c.letra,size:c.size,area:c.area,frente:c.frente,fondo:c.fondo,banda:c.banda,pts:c.pts.filter((_,i,a)=>i%2===0||i===a.length-1),lotes:c.lots.map(l=>l.n)})),
-    lotes:g.clusters.flatMap(c=>c.lots.map(l=>({n:l.n,cl:c.num,atras:l.atras,acceso:l.acceso,frente:l.frente,fondo:l.fondo,pts:l.pts.filter((_,i,a)=>i%2===0||i===a.length-1)})))}};
+  const A=g.acc, simp=pp=>pp.filter((_,i,a)=>i%2===0||i===a.length-1);
+  const out={datos:{G:g.G,acc:A,comun:A.total-A.lotes-A.comercio,lote:CONFIG.lote,config:CONFIG,locales:g.locales.length,
+    etapa:g.etapa,calles:[simp(g.calle.ext),g.aven],huecos:[simp(g.calle.int)],energia:g.centro,
+    lotes:g.lots.map(l=>({n:l.n,banda:l.banda,acceso:l.acceso,frente:l.frente,fondo:l.fondo,pts:l.pts}))}};
   ["es","en"].forEach(l=>{ const t=T[l]||{}; out[l]={detalle:svgDetalle(g,l,t.detalle||""),general:svgGeneral(g,l,t.general||"",t.general_desc||""),zona:svgZona(l,t.zona||"",t.zona_desc||"")}; });
   process.stdout.write(JSON.stringify(out));
 }

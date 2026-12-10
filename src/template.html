@@ -300,6 +300,14 @@ section{padding:110px 0 0}
 .b-info-i{fill:var(--tinta);font-family:var(--mano);font-size:2.6px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .b-info-t{fill:var(--tinta);font-family:var(--mano);font-size:2.9px;dominant-baseline:central;pointer-events:none}
 .b-casa{stroke:var(--tinta);stroke-width:.5}
+.ficha .nota-sel{font-size:.9rem;color:var(--tenue);margin:8px 0 0}.ficha .nota-sel:empty{display:none}
+.b-com{fill:#E9E4D8}.b-estac{fill:#D6D2C8}.b-local{stroke-width:.3}
+.b-aven{fill:var(--sendero)}
+.b-patio{fill:var(--sendero);stroke:var(--tinta);stroke-width:.12;stroke-dasharray:.8 .5}
+.b-dado{fill:#fff;stroke:var(--tinta);stroke-width:.18}
+.b-muro{fill:none;stroke:var(--tinta);stroke-width:1}.b-hoja{fill:none;stroke:var(--tinta);stroke-width:.3;stroke-dasharray:1.2 .8}
+.plano-gral .b-muro{stroke-width:1.6}
+.b-lab{fill:#F4E9C8;stroke:var(--tinta);stroke-width:.7;stroke-dasharray:3 2}.b-lab-esp{fill:none;stroke:var(--tinta);stroke-width:.8}.b-gs-sm{font-size:6.5px}.plano-gral .b-dado{stroke-width:.4}
 .plano-gral .b-arb{stroke-width:.3;stroke-dasharray:5 2}
 .plano-gral .b-arb2,.plano-gral .b-fruta{stroke-width:.3}
 .plano-gral .b-calle{stroke-width:.6}
@@ -569,9 +577,10 @@ footer{margin-top:120px;border-top:1px solid var(--linea);padding:30px 0 50px;fo
       <li><span style="background:linear-gradient(var(--tinta),var(--tinta)) center/100% 1px no-repeat,var(--asfalto)"></span>{{z_pub}}</li>
       <li><span style="background:linear-gradient(90deg,#9DBB4E 0 4px,var(--sendero) 4px)"></span>{{z_sendero}}</li>
       <li><span style="background:repeating-linear-gradient(118deg,var(--tinta) 0 1px,var(--papel) 1px 4px)"></span>{{z_calle}}</li>
+      <li><span style="background:var(--sendero)"></span>{{z_avenida}}</li>
       <li><span style="background:conic-gradient(#86BF78 0 40%,#E7B8DF 0 60%,#D7CF4E 0 78%,#E8805A 0);border-radius:50%"></span>{{z_agro}}</li>
       <li><span style="background:repeating-linear-gradient(90deg,var(--tinta) 0 1px,var(--papel) 1px 3px)"></span>{{z_energia}}</li>
-      <li><span style="background:radial-gradient(#5E8FD6,#D3E6F7);border-radius:50%"></span>{{z_agua}}</li>
+      <li><span style="background:repeating-linear-gradient(90deg,var(--tinta) 0 1px,#E9E4D8 1px 3px)"></span>{{z_locales}}</li>
     </ul>
     <div class="tip" id="tip" hidden></div>
     <p class="ilustrativo">{{ilustrativo}}</p>
@@ -827,7 +836,7 @@ footer{margin-top:120px;border-top:1px solid var(--linea);padding:30px 0 50px;fo
 <script>
 const T={{JS}};
 const D={{DATOS}};
-/* Estado de lotes y clusters. Se edita en estado.json (sin volver a construir el sitio). */
+/* Estado de los lotes. Se edita en estado.json (sin volver a construir el sitio). */
 let ESTADO={{ESTADO}};
 const PLANES=[{id:"60",m:60,mens:1500},{id:"48",m:48,mens:1750},{id:"36",m:36,mens:2200},{id:"24",m:24,mens:3050},{id:"12",m:12,mens:5700},{id:"c",m:0,total:73000}];
 const ENG=10000, BASE=100000, LOTE=D.lote;
@@ -835,10 +844,8 @@ PLANES.forEach(p=>{p.total=p.total||ENG+p.mens*p.m;p.desc=1-p.total/BASE;});
 const $=n=>"$"+Math.round(n).toLocaleString("en-US");
 const m2=n=>Math.round(n).toLocaleString("en-US")+" m²";
 const nomPlan=p=>p.m?T.meses.replace("{n}",p.m):T.contado;
-const CL={}, LT={}; D.clusters.forEach(c=>CL[c.num]=c); D.lotes.forEach(l=>LT[l.n]=l);
-const estLote=n=>{ const l=LT[n], c=CL[l.cl], L=ESTADO.lotes||{}, C=ESTADO.clusters||{};
-  return L[n]||L[String(n)]||C[c.letra]||C[c.num]||C[String(c.num)]||"disponible"; };
-const estCl=num=>{ const e=CL[num].lotes.map(estLote); return e.every(x=>x==="disponible")?"disponible":e.every(x=>x==="vendido")?"vendido":e.some(x=>x==="disponible")?"parcial":"apartado"; };
+const LT={}; D.lotes.forEach(l=>LT[l.n]=l);
+const estLote=n=>{ const L=ESTADO.lotes||{}; return L[n]||L[String(n)]||"disponible"; };
 const S={modo:null,id:null,size:1,plan:"60"};
 
 /* Preventa: el precio sube 5% cada vez que se venden 10 lotes */
@@ -855,11 +862,10 @@ function pintaEstados(){
   document.querySelectorAll("svg .lt").forEach(el=>{
     const n=+el.dataset.l, e=estLote(n);
     el.classList.remove("disponible","apartado","vendido"); el.classList.add(e);
-    if(el.hasAttribute("aria-label")) el.setAttribute("aria-label",`${T.lote} ${n}, ${T.cluster} ${CL[LT[n].cl].letra}, ${T.st[e]}`);
+    if(el.hasAttribute("aria-label")) el.setAttribute("aria-label",`${T.lote} ${n}, ${T.st[e]}`);
   });
   const libres=D.lotes.filter(l=>estLote(l.n)==="disponible").length;
-  const clLibres=D.clusters.filter(c=>estCl(c.num)==="disponible").length;
-  document.getElementById("cuenta").textContent=T.cuenta.replace("{d}",libres).replace("{t}",D.lotes.length).replace("{c}",clLibres);
+  document.getElementById("cuenta").textContent=T.cuenta.replace("{d}",libres).replace("{t}",D.lotes.length);
 }
 
 // ---------- tooltips ----------
@@ -872,12 +878,10 @@ function muestraTip(html,x,y){
   tip.style.left=Math.max(8,l)+"px"; tip.style.top=Math.max(8,t)+"px";
 }
 const htmlInfo=k=>`<b>${T.info[k].t}</b>${T.info[k].d}`;
-const htmlLote=n=>{ const l=LT[n]; return `<b>${T.lote} ${n}</b>${T.cluster} ${CL[l.cl].letra}. ${m2(LOTE)}, ${l.frente.toFixed(1)} × ${l.fondo.toFixed(1)} m<br>${T.acceso[l.acceso]}<br>${T.st[estLote(n)]}`; };
-const htmlCl=num=>{ const c=CL[num]; return `<b>${T.cluster} ${c.letra}</b>${c.size} ${T.lotes}, ${m2(c.area)}<br>${T.stc[estCl(num)]}`; };
+const htmlLote=n=>{ const l=LT[n]; return `<b>${T.lote} ${n}</b>${m2(LOTE)}, ${l.frente.toFixed(1)} × ${l.fondo.toFixed(1)} m<br>${T.banda[l.banda]}<br>${T.st[estLote(n)]}`; };
 mapa.addEventListener("pointermove",e=>{
   const i=e.target.closest(".b-info"); if(i){ muestraTip(htmlInfo(i.dataset.info),e.clientX,e.clientY); return; }
   if(e.pointerType==="mouse"){
-    const c=e.target.closest(".plano-e3 .cl-et"); if(c){ muestraTip(htmlCl(+c.dataset.cl),e.clientX,e.clientY); return; }
     const l=e.target.closest(".plano-e3 .lt"); if(l){ muestraTip(htmlLote(+l.dataset.l),e.clientX,e.clientY); return; }
   }
   tip.hidden=true;
@@ -885,7 +889,6 @@ mapa.addEventListener("pointermove",e=>{
 mapa.addEventListener("pointerleave",()=>{tip.hidden=true;});
 function activa(t){
   const i=t.closest(".b-info"); if(i){ const b=i.getBoundingClientRect(); muestraTip(htmlInfo(i.dataset.info),b.left,b.bottom); return true; }
-  const c=t.closest(".plano-e3 .cl-et"); if(c){ eligeCl(+c.dataset.cl); return true; }
   const l=t.closest(".plano-e3 .lt"); if(l){ eligeLote(+l.dataset.l); return true; }
   return false;
 }
@@ -919,38 +922,25 @@ mapa.addEventListener("focusout",()=>{tip.hidden=true;});
 
 // ---------- selección ----------
 function marcaSel(){
-  const set=new Set(S.modo==="lote"?[S.id]:S.modo==="cluster"?CL[S.id].lotes:[]);
-  document.querySelectorAll(".plano-e3 .lt").forEach(el=>el.classList.toggle("sel",set.has(+el.dataset.l)));
-  document.querySelectorAll(".plano-e3 .cl-et").forEach(el=>el.classList.toggle("sel",S.modo==="cluster"&&+el.dataset.cl===S.id));
+  document.querySelectorAll(".plano-e3 .lt").forEach(el=>el.classList.toggle("sel",S.modo==="lote"&&+el.dataset.l===S.id));
 }
 const irCotiza=()=>document.getElementById("cotiza").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
-function eligeLote(n){ S.modo="lote"; S.id=n; S.size=1; document.getElementById("tam-1").checked=true; marcaSel(); ficha(); pinta(); irCotiza(); }
-function eligeCl(num){ S.modo="cluster"; S.id=num; S.size=CL[num].size; document.getElementById("tam-"+S.size).checked=true; marcaSel(); ficha(); pinta(); irCotiza(); }
+function eligeLote(n){ S.modo="lote"; S.id=n; marcaSel(); ficha(); pinta(); irCotiza(); }
 function ficha(){
   const el=document.getElementById("ficha");
   if(!S.modo){ el.innerHTML=`<p class="vacia">${T.ficha_vacia}</p>`; return; }
-  if(S.modo==="lote"){
-    const l=LT[S.id], c=CL[l.cl], e=estLote(l.n);
-    el.innerHTML=`<div class="titulo"><span>${T.lote}</span><span class="estado ${e}">${T.st[e]}</span></div><div class="num">${l.n}</div>
-      <dl><div><dt>${T.sup}</dt><dd>${m2(LOTE)}</dd></div><div><dt>${T.medidas}</dt><dd>${l.frente.toFixed(1)} × ${l.fondo.toFixed(1)} m</dd></div>
-      <div><dt>${T.acceso_t}</dt><dd>${T.acceso[l.acceso]}</dd></div><div><dt>${T.cluster}</dt><dd>${c.letra}, ${c.size} ${T.lotes}</dd></div>
-      <div><dt>${T.ubic}</dt><dd>${T.banda[c.banda]}</dd></div></dl>
-      <p class="botones"><button class="btn" type="button" id="todo-cl"><span>${T.ver_cl.replace("{c}",c.letra).replace("{n}",c.size)}</span><i aria-hidden="true">›</i></button><button class="btn" type="button" id="quitar"><span>${T.quitar}</span></button></p>`;
-    document.getElementById("todo-cl").addEventListener("click",()=>eligeCl(c.num));
-  } else {
-    const c=CL[S.id], e=estCl(c.num);
-    el.innerHTML=`<div class="titulo"><span>${T.cluster}</span><span class="estado ${e}">${T.stc[e]}</span></div><div class="num">${c.letra}</div>
-      <dl><div><dt>${T.tam}</dt><dd>${c.size} ${T.lotes} ${T.de} ${LOTE} m²</dd></div><div><dt>${T.sup}</dt><dd>${m2(c.area)}</dd></div>
-      <div><dt>${T.lotes_t}</dt><dd>${c.lotes.join(", ")}</dd></div><div><dt>${T.frente}</dt><dd>${c.frente.toFixed(1)} m</dd></div>
-      <div><dt>${T.ubic}</dt><dd>${T.banda[c.banda]}</dd></div></dl>
-      <p class="botones"><button class="btn" type="button" id="quitar"><span>${T.quitar}</span></button></p>`;
-  }
+  const l=LT[S.id], e=estLote(l.n);
+  el.innerHTML=`<div class="titulo"><span>${T.lote}</span><span class="estado ${e}">${T.st[e]}</span></div><div class="num">${l.n}</div>
+    <dl><div><dt>${T.sup}</dt><dd>${m2(LOTE)}</dd></div><div><dt>${T.medidas}</dt><dd>${l.frente.toFixed(1)} × ${l.fondo.toFixed(1)} m</dd></div>
+    <div><dt>${T.acceso_t}</dt><dd>${T.acceso[l.acceso]}</dd></div><div><dt>${T.ubic}</dt><dd>${T.banda[l.banda]}</dd></div></dl>
+    <p class="nota-sel">${S.size>1?T.contiguos.replace("{t}",S.size):""}</p>
+    <p class="botones"><button class="btn" type="button" id="quitar"><span>${T.quitar}</span></button></p>`;
   document.getElementById("quitar").addEventListener("click",()=>{ S.modo=null; S.id=null; marcaSel(); ficha(); pinta(); });
 }
 
 // ---------- cotizador ----------
 const fsT=document.getElementById("tamanos"), fsP=document.getElementById("plazos"), tb=document.getElementById("tabla");
-[1,2,4,8].forEach(n=>fsT.insertAdjacentHTML("beforeend",`<input type="radio" name="tam" id="tam-${n}" value="${n}" ${n===S.size?"checked":""}><label for="tam-${n}">${n} ${n===1?T.lote1:T.lotes} <small>${m2(n*LOTE)}</small></label>`));
+[1,2,3,4].forEach(n=>fsT.insertAdjacentHTML("beforeend",`<input type="radio" name="tam" id="tam-${n}" value="${n}" ${n===S.size?"checked":""}><label for="tam-${n}">${n} ${n===1?T.lote1:T.lotes} <small>${m2(n*LOTE)}</small></label>`));
 PLANES.forEach(p=>fsP.insertAdjacentHTML("beforeend",`<input type="radio" name="plan" id="pl-${p.id}" value="${p.id}" ${p.id===S.plan?"checked":""}><label for="pl-${p.id}">${nomPlan(p)}</label>`));
 function lote(p){ // precio por lote en el tramo actual; el enganche se queda en $10,000
   if(!p.m) return {mens:0,total:Math.round(p.total*F/10)*10};
@@ -958,10 +948,10 @@ function lote(p){ // precio por lote en el tramo actual; el enganche se queda en
 }
 function calcula(id,size){ const p=PLANES.find(x=>x.id===id), l=lote(p), b=lote(PLANES[0]); return {p,mens:l.mens*size,eng:p.m?ENG*size:0,total:l.total*size,base:b.total*size}; }
 const unidades=n=>`${n} ${n===1?T.lote1:T.lotes}`;
-const nombreSel=()=>S.modo==="lote"?`${T.lote} ${S.id}`:S.modo==="cluster"?`${T.cluster} ${CL[S.id].letra}`:"";
+const nombreSel=()=>S.modo==="lote"?`${T.lote} ${S.id}`+(S.size>1?" "+T.y_contiguos.replace("{t}",S.size):""):"";
 function pinta(){
   const k=calcula(S.plan,S.size), p=k.p;
-  document.getElementById("r-etq").textContent=(S.modo?nombreSel()+", ":"")+unidades(S.size)+". "+(p.m?T.mens_etq.replace("{n}",p.m):T.unico);
+  document.getElementById("r-etq").textContent=(S.modo?nombreSel():unidades(S.size))+". "+(p.m?T.mens_etq.replace("{n}",p.m):T.unico);
   document.getElementById("r-cifra").innerHTML=p.m?`${$(k.mens)} <small>${T.al_mes}</small>`:$(k.total);
   document.getElementById("r-eng").textContent=p.m?$(k.eng):T.incluido;
   document.getElementById("r-total").textContent=$(k.total);
@@ -970,13 +960,13 @@ function pinta(){
   el.textContent=ah?`${$(ah)} (${(p.desc*100).toFixed(1)}%)`:"$0"; el.className=ah?"ahorro":"";
   document.getElementById("t-cap").textContent=T.t_cap.replace("{u}",unidades(S.size)).replace("{m}",m2(S.size*LOTE));
   tb.innerHTML=PLANES.map(q=>{const r=calcula(q.id,S.size); return `<tr class="${q.id===S.plan?"activo":""}"><td>${nomPlan(q)}</td><td>${q.m?$(r.mens):T.na}</td><td>${$(r.total)}</td><td>${q.desc?(q.desc*100).toFixed(1)+"%":"0%"}</td></tr>`;}).join("");
-  const resumen=`${S.modo?nombreSel()+", ":""}${unidades(S.size)}, ${nomPlan(p)}: ${p.m?$(k.mens)+" "+T.al_mes+", ":""}${T.total_c} ${$(k.total)}`;
+  const resumen=`${S.modo?nombreSel():unidades(S.size)}, ${nomPlan(p)}: ${p.m?$(k.mens)+" "+T.al_mes+", ":""}${T.total_c} ${$(k.total)}`;
   document.getElementById("wa-c").href="https://wa.me/529999910450?text="+encodeURIComponent(T.wa_txt+" "+resumen);
   document.getElementById("f-cotizacion").value=resumen;
-  const disp=!S.modo||(S.modo==="lote"?estLote(S.id)==="disponible":estCl(S.id)==="disponible");
+  const disp=!S.modo||estLote(S.id)==="disponible";
   document.getElementById("pedir").hidden=!disp;
 }
-fsT.addEventListener("change",e=>{ S.size=+e.target.value; const tam=S.modo==="lote"?1:S.modo==="cluster"?CL[S.id].size:null; if(tam!==null&&tam!==S.size){ S.modo=null; S.id=null; marcaSel(); ficha(); } pinta(); });
+fsT.addEventListener("change",e=>{ S.size=+e.target.value; if(S.modo) ficha(); pinta(); });
 fsP.addEventListener("change",e=>{ S.plan=e.target.value; pinta(); });
 document.getElementById("pedir").addEventListener("click",()=>{
   if(S.modo) document.getElementById("f-cluster").value=nombreSel();
@@ -984,7 +974,7 @@ document.getElementById("pedir").addEventListener("click",()=>{
   [...sel.options].forEach(o=>{ if(o.text===nomPlan(p)) sel.value=o.value||o.text; });
 });
 pintaEstados(); pinta();
-fetch(T.estado_url,{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j&&(j.lotes||j.clusters)){ ESTADO=j; pintaEstados(); ficha(); pinta(); } }).catch(()=>{});
+fetch(T.estado_url,{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j&&j.lotes){ ESTADO=j; pintaEstados(); ficha(); pinta(); } }).catch(()=>{});
 
 // ---------- PDF de la cotización ----------
 function cargaJsPDF(){
@@ -1003,9 +993,9 @@ function generaPDF(jsPDF){
   const txt=doc.text.bind(doc), fix=v=>String(v).replace(/²/g,"2").replace(/…/g,"...").replace(/×/g,"x");
   doc.text=(v,...a)=>txt(Array.isArray(v)?v.map(fix):fix(v),...a);
   const k=calcula(S.plan,S.size), p=k.p;
-  const lt=S.modo==="lote"?LT[S.id]:null, c=S.modo==="cluster"?CL[S.id]:lt?CL[lt.cl]:null;
+  const lt=S.modo==="lote"?LT[S.id]:null;
   const hoy=new Date(), fecha=hoy.toLocaleDateString(T.locale,{year:"numeric",month:"long",day:"numeric"});
-  const ref=lt?"L"+lt.n:S.modo==="cluster"?"C"+c.letra:"T"+S.size;
+  const ref=lt?"L"+lt.n+(S.size>1?"x"+S.size:""):"T"+S.size;
   const folio="BV-"+hoy.toISOString().slice(2,10).replace(/-/g,"")+"-"+ref+"-"+p.id;
   const tinta=[14,16,13], tenue=[95,98,91];
   doc.setFillColor(...tinta); doc.rect(0,0,210,28,"F");
@@ -1017,8 +1007,7 @@ function generaPDF(jsPDF){
   doc.setFont("helvetica","normal"); doc.setFontSize(10.5);
   let y=50;
   const filas=[[T.tam,unidades(S.size)+` ${T.de} ${LOTE} m²`],[T.sup,m2(S.size*LOTE)]];
-  if(lt) filas.push([T.medidas,`${lt.frente.toFixed(1)} x ${lt.fondo.toFixed(1)} m`],[T.acceso_t,T.acceso[lt.acceso]],[T.cluster,c.letra],[T.estado,T.st[estLote(lt.n)]]);
-  else if(c) filas.push([T.lotes_t,c.lotes.join(", ")],[T.ubic,T.banda[c.banda]],[T.estado,T.stc[estCl(c.num)]]);
+  if(lt) filas.push([T.medidas,`${lt.frente.toFixed(1)} x ${lt.fondo.toFixed(1)} m`],[T.acceso_t,T.acceso[lt.acceso]],[T.ubic,T.banda[lt.banda]],[T.estado,T.st[estLote(lt.n)]]);
   filas.push([T.co_plazo,nomPlan(p)],[T.pr_eng,p.m?$(k.eng):T.incluido]);
   if(p.m) filas.push([T.mens_pdf.replace("{n}",p.m),$(k.mens)]);
   filas.push([T.pr_total,$(k.total)],[T.pr_m2,$(k.total/(S.size*LOTE))],[T.pr_ahorro,k.base-k.total?`${$(k.base-k.total)} (${(p.desc*100).toFixed(1)}%)`:"$0"]);
@@ -1036,10 +1025,10 @@ function generaPDF(jsPDF){
   const ox=150, oy=128, sc=0.27, X=x=>ox+x*sc, Y=yy=>oy-yy*sc;
   const poly=(pts,estilo)=>{ const d=[]; for(let i=1;i<pts.length;i++) d.push([(pts[i][0]-pts[i-1][0])*sc,-(pts[i][1]-pts[i-1][1])*sc]); doc.lines(d,X(pts[0][0]),Y(pts[0][1]),[1,1],estilo,true); };
   doc.setFillColor(247,244,236); poly(D.etapa,"F");
-  doc.setFillColor(230,226,214); D.calles.forEach(pp=>poly(pp,"F"));
+  doc.setFillColor(230,226,214); D.calles.forEach(pp=>poly(pp,"F")); doc.setFillColor(247,244,236); D.huecos.forEach(pp=>poly(pp,"F"));
   doc.setFillColor(200,205,190); D.energia.forEach(pp=>poly(pp,"F"));
   doc.setLineWidth(0.1); doc.setDrawColor(20,20,20);
-  const marcados=new Set(lt?[lt.n]:c&&S.modo==="cluster"?c.lotes:[]);
+  const marcados=new Set(lt?[lt.n]:[]);
   D.lotes.forEach(q=>{ const e=estLote(q.n); if(marcados.has(q.n)) doc.setFillColor(185,211,90); else if(e==="vendido") doc.setFillColor(207,202,186); else if(e==="apartado") doc.setFillColor(240,220,134); else doc.setFillColor(255,253,247); poly(q.pts,"FD"); });
   doc.setLineWidth(0.3); poly(D.etapa,"S");
   doc.setFontSize(8); doc.setTextColor(...tenue); doc.text(T.pdf_mapa,X(D.G.X1/2),Y(D.G.YN1)-4,{align:"center"});
